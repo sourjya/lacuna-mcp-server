@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-04-data-model-types (Complete)
+
+- **tools/data_model_types.py**: Enum registry pattern, `list_data_models` and `get_data_model_types` MCP tools for LLM enum discovery
+- **Tests**: 9 unit tests, all passing
+
 ### spec-03-step-orchestrator (Complete)
 
 - **utils/state_collector.py**: `get_state_summary()` aggregates state from all tool modules with lazy imports, placeholder collectors for future phases

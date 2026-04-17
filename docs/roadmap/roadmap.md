@@ -9,7 +9,7 @@
 | [spec-01-server-skeleton](.kiro/specs/spec-01-server-skeleton/) | Complete | FastMCP server, register_tools, instruction validator, file_utils |
 | [spec-02-project-context](.kiro/specs/spec-02-project-context/) | Complete | Project context models, stack detection, set/get/validate tools |
 | [spec-03-step-orchestrator](.kiro/specs/spec-03-step-orchestrator/) | Complete | 8-phase workflow, guidance, completion tracking, state collector |
-| spec-04-data-model-types | Not specced | Enum lookups for all models |
+| spec-04-data-model-types | Complete | Enum lookups for all models |
 
 ## Milestone 2: Inventory & Mapping
 
