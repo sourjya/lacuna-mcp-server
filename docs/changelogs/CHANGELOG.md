@@ -1,0 +1,32 @@
+# Changelog
+
+## 2026-04-17
+
+### Project Initialization
+
+- **Master spec**: Created comprehensive master spec (`docs/architecture/master-spec.md`) with 13 sections covering vision, design principles, architecture, 8-phase workflow, data models, 50+ MCP tools, R-QPS methodology, scoring formula, output contract, agent prompt design, external tool integration, and 20-spec roadmap
+- **Design decisions**: Resolved all 8 open design questions - hybrid file reading, server-side coverage parsing, in-memory state, language-agnostic from day 1, interactive-only v1, standalone server, keep current name, design for diff but defer
+- **Project skeleton**: Created pyproject.toml (Python 3.12+, mcp[cli], pydantic, loguru), package structure (`lacuna_mcp_server/` with models/, tools/, utils/, validation/), server.py stub, run_server.py, tests/ skeleton
+
+### Kiro Specs (Milestone 1)
+
+- **spec-01-server-skeleton**: FastMCP server setup, register_tools pattern, instruction validator, file_utils
+- **spec-02-project-context**: Project context models (Language, TestRunner, CISystem, AuditMode enums + ProjectContext), stack detection, 5 tools
+- **spec-03-step-orchestrator**: 8-phase workflow definitions, guidance, completion auto-detection, state collector
+
+### Steering & Infrastructure
+
+- Customized engineering-standards.md for Python MCP server (FastMCP, uv, pytest, Pydantic v2)
+- Customized project-conventions.md (uv-only deps, .lacuna/ output, loguru stderr, MCP conventions)
+- Customized naming-conventions.md for Python (snake_case, test_ prefix)
+- Integrated kiro-project-starter scaffolding (hooks, prompts, templates, agents, docs taxonomy)
+- Created roadmap.md with 6 milestones and 20 specs
+
+### kiro-project-starter Improvements (backported from viewgraph)
+
+- Consolidated changelog hooks into single `beforeCommit` trigger
+- Added Observability-First Design, Spec Quality Standards, API Versioning sections
+- Added versioning.md (generic semver + release process)
+- Added review-maintainability.md prompt (30-point audit)
+- Updated tasks-template-tdd.md with Architecture References and Testing Strategy
+- Made comment-standards-check language-agnostic
