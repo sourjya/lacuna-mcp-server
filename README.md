@@ -40,6 +40,14 @@ kiro-cli mcp add --name lacuna --command uvx \
 <details>
 <summary><b>Kiro IDE</b></summary>
 
+**Option A** - Use the `/mcp` slash command in chat:
+```
+/mcp add
+```
+Then select "lacuna" from the list (if your org has a registry), or:
+
+**Option B** - Edit the config file directly:
+
 Open `~/.kiro/settings/mcp.json` (global) or `.kiro/settings/mcp.json` (workspace) and add:
 
 ```json
@@ -57,7 +65,7 @@ Open `~/.kiro/settings/mcp.json` (global) or `.kiro/settings/mcp.json` (workspac
 }
 ```
 
-Restart Kiro. The server loads automatically.
+Restart Kiro. The server loads automatically. Verify with `/mcp list` in chat.
 </details>
 
 <details>
