@@ -5,7 +5,28 @@ GapType (what kind of gap), FindingCategory (which area), Confidence,
 Evidence (proof), RQPSTags (R-QPS framework tags), and Finding (the
 complete gap record).
 
+Architecture role: Findings are the core output of the audit. They flow
+from gap_detector (Phase 5) and deep_checks (Phase 6) into scoring_engine
+(Phase 8), then into remediation_planner and comprehensive_exporter.
+The Finding model is the most cross-referenced type in the system.
+
+Key design decisions:
+- GapType has exactly 6 values matching the master spec's gap taxonomy.
+  Adding new types requires updating gap_detector's detection logic.
+- Evidence is a separate model (not inline dict) to enforce structure and
+  ensure every finding cites proof. The "evidence before opinion" principle
+  from the master spec requires at least one Evidence field populated.
+- RQPSTags implements the R-QPS composite methodology (Risk, Quadrant,
+  Pyramid, Size) - there is no STRIDE equivalent for testing gaps, so
+  this custom framework was designed for this project.
+- Scoring dimensions (risk, usage, complexity, testability, roi) are on
+  Finding rather than a separate model because they're always 1:1 with
+  findings and the scoring_engine updates them in place.
+- priority_score defaults to 0.0 and is computed by scoring_engine, not
+  at creation time, because scoring requires all findings to exist first.
+
 See also: docs/architecture/master-spec.md section 5.3
+See also: docs/architecture/master-spec.md section 7 for R-QPS methodology
 """
 
 from enum import Enum

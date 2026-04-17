@@ -4,6 +4,21 @@ Defines test classification enums (TestLevel, TestSize) and the Pydantic
 models for test entries, source entries, and the aggregate inventory summary.
 Populated by tools in tools/test_inventory.py.
 
+Architecture role: The inventory is the foundation for all analysis phases.
+Gap detection (Phase 5) compares inventory entries against coverage data to
+find untested code. Deep checks (Phase 6) use inventory classifications to
+target expensive analysis. The InventorySummary feeds into the step
+orchestrator's phase completion auto-detection.
+
+Key design decisions:
+- TestLevel and TestSize are separate dimensions (not combined) because a
+  unit test can be large (e.g. testing a GPU kernel) and an e2e test can be
+  small (e.g. a smoke test hitting a health endpoint).
+- IDs use sequential prefixes (T-001, S-001) rather than UUIDs for human
+  readability in reports and stable cross-run diffing.
+- SourceEntry.is_generated exists because generated code (protobuf stubs,
+  ORM models) should be deprioritized in gap detection.
+
 See also: docs/architecture/master-spec.md section 5.2
 """
 

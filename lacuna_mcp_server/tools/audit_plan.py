@@ -1,10 +1,26 @@
 """Master audit plan generation tool.
 
-Provides the entry point for the audit workflow - returns a comprehensive
-phased plan that guides the LLM through all 8 audit phases with specific
-tool calls for each step.
+This module is the entry point for the entire Lacuna audit workflow. It sits at
+the top of the tool hierarchy - the LLM calls this first to receive a phased
+plan that references every other tool module in the correct execution order.
+
+Architecture role: This is the "table of contents" for the audit. It does not
+perform analysis itself; instead it returns a markdown plan that teaches the LLM
+which tools to call and in what sequence across all 8 audit phases. Every other
+tool module (project_context, test_inventory, coverage_analyzer, gap_detector,
+deep_checks, ci_auditor, scoring_engine, remediation_planner) is referenced here.
+
+Key design decisions:
+- The plan is generated dynamically (not a static string) so it can include
+  runtime context like whether code was detected in the target directory.
+  This avoids the LLM proceeding with a plan when there is nothing to audit.
+- The plan is a single large markdown string rather than structured data because
+  the consumer is an LLM that reasons better over natural language instructions.
+
+Internal flow: detect_code_in_directory -> interpolate into markdown template -> return.
 
 See also: docs/architecture/master-spec.md section 6.1
+See also: step_orchestrator.py for phase-by-phase navigation (follow_audit_plan)
 """
 
 from __future__ import annotations
@@ -17,15 +33,27 @@ from lacuna_mcp_server.utils.file_utils import detect_code_in_directory
 def _get_test_gap_audit_plan(directory: str = ".") -> str:
     """Generate the full phased audit plan.
 
+    This exists as a standalone function (not just inline in the MCP handler)
+    so it can be unit-tested without spinning up the MCP server.
+
     Detects code in the target directory and returns a comprehensive
     markdown plan covering all 8 phases with tool call sequences.
 
     Args:
-        directory: Target directory to audit.
+        directory: Target directory to audit. Defaults to current working
+            directory. Passed to detect_code_in_directory for the code check.
 
     Returns:
-        Markdown-formatted audit plan.
+        Markdown-formatted audit plan string. Always returns a valid plan
+        even when no code is detected - the plan includes a note about it
+        so the LLM can decide whether to proceed.
+
+    Side effects:
+        Calls detect_code_in_directory which performs filesystem I/O to
+        scan the target directory for recognized source file extensions.
     """
+    # Check for code presence upfront so the plan can warn the LLM if the
+    # directory appears empty - prevents wasted effort on subsequent phases.
     has_code = detect_code_in_directory(directory)
     code_note = f"Code detected in `{directory}`." if has_code else f"No code files found in `{directory}`."
 
@@ -103,7 +131,18 @@ Score all findings, generate prioritized remediation plan, and export reports.
 
 
 def register_tools(mcp: FastMCP) -> None:
-    """Register audit plan tool."""
+    """Register audit plan tool with the MCP server.
+
+    Follows the register_tools(mcp) pattern used by all tool modules.
+    This module registers a single tool since the audit plan is one
+    cohesive artifact.
+
+    Args:
+        mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers the get_test_gap_audit_plan tool on the server.
+    """
 
     @mcp.tool()
     async def get_test_gap_audit_plan(ctx: Context, directory: str = ".") -> str:

@@ -1,14 +1,34 @@
 """Deep check analyzers for Phase 6 of the audit workflow.
 
-Provides targeted analysis tools that run expensive checks only where
-ROI justifies it: mutation testing gaps, flakiness indicators, performance
-regression gaps, fuzz/property test gaps, and data/environment isolation.
+Architecture role: This module sits downstream of test_inventory (Phase 2) and
+coverage_analyzer (Phases 3-4). It runs expensive, targeted analyses that are
+only worthwhile on high-value code - mutation testing candidates, flakiness
+indicators, performance gaps, fuzz/property gaps, and data/environment isolation
+issues. Findings produced here feed into scoring_engine (Phase 8) and
+remediation_planner alongside the main gap_detector findings.
 
-Each analyzer reads from inventory and coverage data, then creates
-findings in _deep_check_findings. These are separate from the main
-_findings in gap_detector to allow independent clearing.
+Key design decisions:
+- Deep check findings are stored in a separate dict (_deep_check_findings) from
+  the main _findings in gap_detector.py. This separation allows independent
+  clearing and avoids ID collisions (DC-xxx vs TG-xxx prefixes). Both finding
+  sets use the same Finding model from models/finding_models.py.
+- Each analyzer uses deferred imports (inside the function body) to read from
+  coverage_analyzer and test_inventory module state. This avoids circular imports
+  and ensures the data is read at call time, not at module load time.
+- Detection is heuristic-based (regex on filenames/test names), not AST-based.
+  This keeps analysis fast but means confidence is typically "low" or "medium".
+  The LLM agent is expected to triage and confirm findings.
+
+Internal flow:
+1. The LLM calls individual analyze_* tools (not a single "run all" tool) so it
+   can decide which checks are worth running based on the project context.
+2. Each analyzer reads cross-module state, applies regex heuristics, and calls
+   _add_dc_finding() to create Finding objects in _deep_check_findings.
+3. Findings accumulate across multiple analyzer runs until explicitly cleared.
 
 See also: docs/architecture/master-spec.md section 6.6
+See also: models/finding_models.py for the Finding, GapType, Confidence enums
+See also: tools/gap_detector.py for the main (non-deep) gap detection
 """
 
 from __future__ import annotations
@@ -30,18 +50,34 @@ from lacuna_mcp_server.models.finding_models import (
 # Module-level state
 # ──────────────────────────────────────────────
 
+# Stores deep check findings keyed by ID (DC-001, DC-002, ...).
+# Separate from gap_detector._findings to allow independent lifecycle management.
+# Cleared via _clear_deep_checks(). Both dicts feed into scoring_engine.
 _deep_check_findings: dict[str, Finding] = {}
+
+# Auto-incrementing counter for generating DC-xxx IDs.
+# Reset to 1 when _clear_deep_checks() is called.
 _next_dc_id: int = 1
 
-# Filename patterns suggesting high-value mutation/fuzz/perf targets
+# Regex patterns for identifying high-value files that warrant deeper analysis.
+# These match against file paths (not contents) for speed.
+
+# Security/financial code - highest mutation testing ROI because shallow
+# assertions here have the worst business consequences.
 _HIGH_VALUE_PATTERNS = re.compile(
     r"(auth|payment|billing|crypto|security|login|token|session|password|secret|key|cert)",
     re.IGNORECASE,
 )
+
+# Parser/serialization code - prime candidates for fuzz and property-based
+# testing because they handle untrusted input with complex format rules.
 _PARSER_PATTERNS = re.compile(
     r"(pars|serial|deserial|decode|encode|format|convert|transform|input|validat|sanitiz)",
     re.IGNORECASE,
 )
+
+# Performance-sensitive code - handlers, workers, pipelines that need
+# benchmark tests to catch regressions before they reach production.
 _PERF_PATTERNS = re.compile(
     r"(handler|endpoint|route|api|worker|queue|batch|process|pipeline|stream)",
     re.IGNORECASE,
@@ -49,7 +85,18 @@ _PERF_PATTERNS = re.compile(
 
 
 def _gen_dc_id() -> str:
-    """Generate next deep check finding ID (DC-001, DC-002, ...)."""
+    """Generate the next sequential deep check finding ID.
+
+    Produces IDs in the format DC-001, DC-002, etc. The DC prefix distinguishes
+    these from gap_detector's TG-xxx IDs so both can coexist in scoring_engine
+    and export outputs without collision.
+
+    Returns:
+        A string ID like "DC-001".
+
+    Side effects:
+        Increments the module-level _next_dc_id counter.
+    """
     global _next_dc_id
     fid = f"DC-{_next_dc_id:03d}"
     _next_dc_id += 1
@@ -66,7 +113,25 @@ def _add_dc_finding(
     evidence_files: list[str] | None = None,
     recommended_action: str = "",
 ) -> None:
-    """Add a deep check finding to the module state."""
+    """Create a Finding and store it in _deep_check_findings.
+
+    This is the single entry point for all deep check analyzers to record
+    their results. It exists as a shared helper to enforce consistent Finding
+    construction (evidence, R-QPS tags, enum conversion) across all analyzers.
+
+    Args:
+        category: FindingCategory value string (e.g. "unit", "fuzzing").
+        title: Short human-readable title for the finding.
+        summary: Detailed description of the gap and why it matters.
+        gap_type: GapType value string (e.g. "weak", "missing", "brittle").
+        risk: Risk score 1-5, defaults to 2 (moderate) for deep checks.
+        confidence: Confidence level string ("low", "medium", "high").
+        evidence_files: File paths that support this finding.
+        recommended_action: Suggested remediation step for the LLM/user.
+
+    Side effects:
+        Adds a new Finding to _deep_check_findings and increments _next_dc_id.
+    """
     fid = _gen_dc_id()
     _deep_check_findings[fid] = Finding(
         id=fid,
@@ -90,16 +155,31 @@ def _add_dc_finding(
 def _analyze_mutation_gaps() -> str:
     """Identify code that would benefit from mutation testing.
 
-    Flags files with decent line coverage but high business risk,
-    where mutation testing would reveal shallow assertions.
+    Flags files with decent line coverage (>=60%) but high business risk
+    (matching _HIGH_VALUE_PATTERNS). These are the worst "false sense of
+    security" cases - coverage looks fine but assertions may be shallow,
+    and mutation testing would reveal it.
+
+    Justification: Line coverage alone doesn't prove test quality. A file
+    with 80% coverage but no assertion on the return value is effectively
+    untested. Mutation testing catches this, but is expensive to run
+    everywhere - so we target it at high-value code.
 
     Returns:
         Markdown summary of mutation gap findings.
+
+    Side effects:
+        Reads from coverage_analyzer._file_coverages (cross-module state).
+        Adds findings to _deep_check_findings.
     """
+    # Deferred import to avoid circular dependency and read state at call time.
+    # See also: tools/coverage_analyzer.py for _file_coverages population.
     from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
 
     count = 0
     for fc in _file_coverages.values():
+        # Only flag files that already have reasonable coverage - mutation testing
+        # on uncovered code is pointless (write tests first, then mutate).
         if fc.line_rate >= 0.6 and _HIGH_VALUE_PATTERNS.search(fc.file_path):
             _add_dc_finding(
                 category="unit",
@@ -119,12 +199,23 @@ def _analyze_mutation_gaps() -> str:
 def _analyze_flakiness() -> str:
     """Detect flaky test indicators from test inventory.
 
-    Flags tests with names suggesting retry logic, timing sensitivity,
-    or shared state patterns.
+    Flags tests whose names or paths contain keywords suggesting retry logic,
+    timing sensitivity, or shared state patterns (e.g. "retry", "sleep",
+    "eventual"). These are heuristic signals - the test may be intentionally
+    named this way, so confidence is "low".
+
+    Justification: Flaky tests erode CI trust and waste developer time. Early
+    detection via naming heuristics is cheap and catches the most obvious cases
+    before they cause pipeline failures.
 
     Returns:
         Markdown summary of flakiness findings.
+
+    Side effects:
+        Reads from test_inventory._test_entries (cross-module state).
+        Adds findings to _deep_check_findings.
     """
+    # Deferred import - reads test_inventory state populated in Phase 2.
     from lacuna_mcp_server.tools.test_inventory import _test_entries
 
     flaky_patterns = re.compile(r"(retry|flaky|intermittent|timeout|sleep|wait|poll|eventual)", re.IGNORECASE)
@@ -149,18 +240,32 @@ def _analyze_flakiness() -> str:
 def _analyze_performance_gaps() -> str:
     """Identify performance-sensitive code without benchmarks.
 
-    Flags source files matching performance-related patterns that
-    lack corresponding benchmark/performance tests.
+    Flags source files matching _PERF_PATTERNS (handlers, workers, pipelines)
+    that lack corresponding benchmark/performance tests in the inventory.
+    The match is filename-based: it checks whether the source file's base name
+    appears in any performance-level test path.
+
+    Justification: Performance regressions in handler/pipeline code are
+    invisible without benchmarks. Identifying the gap early lets teams add
+    benchmarks before regressions ship.
 
     Returns:
         Markdown summary of performance gap findings.
+
+    Side effects:
+        Reads from test_inventory._source_entries and _test_entries (cross-module).
+        Adds findings to _deep_check_findings.
     """
+    # Deferred imports - reads inventory state from Phase 2.
     from lacuna_mcp_server.tools.test_inventory import _source_entries, _test_entries
 
+    # Collect all file paths classified as performance-level tests.
     perf_tests = {te.file_path for te in _test_entries.values() if te.level.value == "performance"}
     count = 0
     for se in _source_entries.values():
         if _PERF_PATTERNS.search(se.file_path):
+            # Heuristic: check if the source file's base name appears in any perf test path.
+            # This is a loose match - it won't catch renamed test files.
             has_perf_test = any(se.file_path.split("/")[-1].replace(".py", "") in pt for pt in perf_tests)
             if not has_perf_test:
                 _add_dc_finding(
@@ -181,18 +286,30 @@ def _analyze_performance_gaps() -> str:
 def _analyze_fuzz_property_gaps() -> str:
     """Identify parser/input code without fuzz or property tests.
 
-    Flags source files with parsing/serialization patterns that
-    lack corresponding fuzz or property-based tests.
+    Flags source files matching _PARSER_PATTERNS (parsing, serialization,
+    validation, input handling) that lack corresponding fuzz or property-based
+    tests. Uses the same filename-based heuristic as _analyze_performance_gaps.
+
+    Justification: Parser code handles untrusted input with complex format
+    rules. Unit tests cover known cases; fuzz/property tests find the unknown
+    edge cases that cause crashes or security vulnerabilities.
 
     Returns:
         Markdown summary of fuzz/property gap findings.
+
+    Side effects:
+        Reads from test_inventory._source_entries and _test_entries (cross-module).
+        Adds findings to _deep_check_findings.
     """
+    # Deferred imports - reads inventory state from Phase 2.
     from lacuna_mcp_server.tools.test_inventory import _source_entries, _test_entries
 
+    # Collect all file paths classified as fuzz or property-level tests.
     fuzz_tests = {te.file_path for te in _test_entries.values() if te.level.value in ("fuzz", "property")}
     count = 0
     for se in _source_entries.values():
         if _PARSER_PATTERNS.search(se.file_path):
+            # Same loose filename match as performance gap detection.
             has_fuzz = any(se.file_path.split("/")[-1].replace(".py", "") in ft for ft in fuzz_tests)
             if not has_fuzz:
                 _add_dc_finding(
@@ -213,16 +330,28 @@ def _analyze_fuzz_property_gaps() -> str:
 def _analyze_data_env_isolation() -> str:
     """Check test data setup, teardown, and fixture isolation.
 
-    Flags large/e2e tests that may have data or environment isolation
-    issues based on their size classification.
+    Flags large-sized or E2E-level tests that may have data or environment
+    isolation issues. These tests are the most likely to suffer from shared
+    state, missing teardown, or environment coupling because they touch
+    real databases, filesystems, or external services.
+
+    Justification: Isolation failures in large/E2E tests cause the most
+    painful debugging sessions - intermittent failures that depend on test
+    execution order or leftover state from previous runs.
 
     Returns:
         Markdown summary of data/env isolation findings.
+
+    Side effects:
+        Reads from test_inventory._test_entries (cross-module state).
+        Adds findings to _deep_check_findings.
     """
+    # Deferred import - reads test_inventory state from Phase 2.
     from lacuna_mcp_server.tools.test_inventory import _test_entries
 
     count = 0
     for te in _test_entries.values():
+        # Only flag large/E2E tests - small/medium tests are expected to be hermetic.
         if te.size.value == "large" or te.level.value == "e2e":
             _add_dc_finding(
                 category="data_env",
@@ -240,7 +369,17 @@ def _analyze_data_env_isolation() -> str:
 
 
 def _clear_deep_checks() -> str:
-    """Reset all deep check findings."""
+    """Reset all deep check findings and the ID counter.
+
+    Called when the user wants to re-run deep checks from scratch. Does not
+    affect gap_detector._findings - the two finding stores are independent.
+
+    Returns:
+        Confirmation string.
+
+    Side effects:
+        Clears _deep_check_findings dict and resets _next_dc_id to 1.
+    """
     global _next_dc_id
     _deep_check_findings.clear()
     _next_dc_id = 1
@@ -253,7 +392,20 @@ def _clear_deep_checks() -> str:
 
 
 def register_tools(mcp: FastMCP) -> None:
-    """Register deep check tools with the MCP server."""
+    """Register deep check tools with the MCP server.
+
+    Follows the register_tools(mcp) pattern used by all tool modules in
+    tools/. Each tool is a thin async wrapper around the underscore-prefixed
+    analyzer functions above. The tools are individually callable so the LLM
+    agent can decide which checks to run based on project context.
+
+    Args:
+        mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers 5 analyzer tools and no clear tool (clearing is done via
+        the step_orchestrator's phase reset, not exposed as a standalone tool).
+    """
 
     @mcp.tool()
     async def analyze_mutation_gaps(ctx: Context) -> str:

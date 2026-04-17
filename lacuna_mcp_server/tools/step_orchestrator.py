@@ -4,10 +4,33 @@ Provides phase definitions, guidance text, completion auto-detection,
 and phase advancement. This is the "home screen" for the audit - the
 LLM calls these tools to know where it is and what to do next.
 
-Global state: _current_phase tracks position, _phase_completion tracks
-percentages. Both reset via _reset_orchestrator().
+Architecture role:
+    Central navigation layer for the entire audit workflow. Every other tool
+    module handles a specific phase's work; this module tracks which phase
+    the audit is in, provides step-by-step guidance for each phase, and
+    auto-detects completion by inspecting state across all other modules
+    (via utils/state_collector.py). The LLM uses these tools as its primary
+    orientation mechanism.
 
-See also: utils/state_collector.py for state aggregation.
+Key design decisions:
+    - Completion is auto-detected from actual data rather than requiring
+      explicit "mark complete" calls. This prevents the audit from getting
+      stuck if the LLM forgets to mark a phase done, and ensures progress
+      reflects reality.
+    - Phase guidance is stored as static markdown strings rather than
+      generated dynamically, because the instructions are stable and
+      pre-authoring them ensures consistent quality.
+    - _current_phase is a simple integer rather than a state machine because
+      the workflow is strictly linear (1 through 8) with no branching.
+
+Internal flow:
+    1. LLM calls get_current_phase_status or get_audit_progress to orient
+    2. LLM calls follow_audit_plan to get step-by-step instructions
+    3. LLM executes the phase using other tool modules
+    4. LLM calls advance_phase to move forward
+    5. Completion percentages update automatically via _detect_completion
+
+See also: utils/state_collector.py for the state aggregation that feeds auto-detection.
 See also: docs/architecture/master-spec.md section 4 for phase definitions.
 """
 
@@ -23,6 +46,9 @@ from lacuna_mcp_server.utils.state_collector import get_state_summary
 # Phase definitions - the 8 audit phases
 # ──────────────────────────────────────────────
 
+# Canonical mapping of phase numbers to human-readable names.
+# Used throughout the module for display and validation.
+# Phase numbers are 1-indexed to match the master spec.
 PHASES: dict[int, str] = {
     1: "Project Context & Scope Lock",
     2: "Test & Source Inventory",
@@ -38,12 +64,19 @@ PHASES: dict[int, str] = {
 # Module-level state
 # ──────────────────────────────────────────────
 
+# Current phase in the linear 1-8 workflow. Only advances forward via
+# _advance_phase(). Starts at 1, caps at 8. Reset by _reset_orchestrator().
 _current_phase: int = 1
+
+# Completion percentages per phase (0.0-100.0). Populated by _detect_completion()
+# from actual data in other modules, not set manually. Keys match PHASES keys.
 _phase_completion: dict[int, float] = {p: 0.0 for p in PHASES}
 
 # ──────────────────────────────────────────────
 # Phase guidance - actionable instructions per phase
 # Each includes: objective, steps, tools, expected outputs.
+# These are static markdown strings because the instructions are stable
+# and pre-authoring ensures consistent quality for the LLM.
 # ──────────────────────────────────────────────
 
 _PHASE_GUIDANCE: dict[int, str] = {
@@ -235,8 +268,12 @@ Score all findings, generate prioritized remediation plan, and export reports.
 def _reset_orchestrator() -> None:
     """Reset orchestrator state to initial values.
 
-    Used by tests and clear operations. Resets current phase to 1
-    and all completion percentages to 0.
+    Justification:
+        Needed by tests to restore deterministic state between test cases,
+        and by any future "clear all" operation.
+
+    Side effects:
+        Resets _current_phase to 1 and all _phase_completion values to 0.0.
     """
     global _current_phase, _phase_completion
     _current_phase = 1
@@ -246,11 +283,16 @@ def _reset_orchestrator() -> None:
 def _get_phase_guidance(phase: int) -> str:
     """Return guidance text for a specific phase.
 
+    Justification:
+        Centralizes all phase instructions so the LLM gets consistent,
+        pre-authored guidance rather than generating its own.
+
     Args:
         phase: Phase number (1-8).
 
     Returns:
-        Markdown guidance string, or fallback for unknown phases.
+        Markdown guidance string with objective, steps, tools, and expected
+        outputs. Returns a fallback message for unknown phase numbers.
     """
     if phase in _PHASE_GUIDANCE:
         return _PHASE_GUIDANCE[phase]
@@ -260,17 +302,26 @@ def _get_phase_guidance(phase: int) -> str:
 def _detect_completion() -> dict[int, float]:
     """Auto-detect completion percentage for each phase from global state.
 
-    Uses state_collector to check what data exists, then maps that to
-    completion percentages. This avoids requiring explicit "mark complete"
-    calls - the orchestrator infers progress from actual data.
+    Uses state_collector.get_state_summary() to check what data exists
+    across all tool modules, then maps that to completion percentages.
+    This avoids requiring explicit "mark complete" calls - the orchestrator
+    infers progress from actual data.
+
+    Justification:
+        Auto-detection prevents the audit from getting stuck if the LLM
+        forgets to mark a phase done, and ensures progress reflects reality
+        rather than self-reported status.
 
     Returns:
-        Dict mapping phase number to completion percentage (0.0-100.0).
+        Dict mapping phase number (1-8) to completion percentage (0.0-100.0).
+
+    Side effects:
+        None - reads state from other modules but does not mutate anything.
     """
     state = get_state_summary()
     completion: dict[int, float] = {}
 
-    # Phase 1: needs description + at least 1 language
+    # Phase 1: needs description + at least 1 language detected
     pc = state["project_context"]
     p1_score = 0.0
     if pc["has_description"]:
@@ -279,7 +330,7 @@ def _detect_completion() -> dict[int, float]:
         p1_score += 50.0
     completion[1] = p1_score
 
-    # Phase 2: needs source and test entries
+    # Phase 2: needs both source and test entries discovered
     inv = state["inventory"]
     p2_score = 0.0
     if inv["source_count"] > 0:
@@ -288,23 +339,23 @@ def _detect_completion() -> dict[int, float]:
         p2_score += 50.0
     completion[2] = p2_score
 
-    # Phase 3: needs test-to-code mappings
+    # Phase 3: needs at least one test-to-code mapping established
     cov = state["coverage"]
     completion[3] = 100.0 if cov["mapping_count"] > 0 else 0.0
 
-    # Phase 4: needs coverage data
+    # Phase 4: needs at least one coverage report ingested
     completion[4] = 100.0 if cov["coverage_files"] > 0 else 0.0
 
-    # Phase 5: needs findings
+    # Phase 5: needs at least one finding classified
     completion[5] = 100.0 if state["findings"]["count"] > 0 else 0.0
 
-    # Phase 6: needs deep check findings
+    # Phase 6: needs at least one deep check finding produced
     completion[6] = 100.0 if state["deep_checks"]["count"] > 0 else 0.0
 
-    # Phase 7: needs CI findings
+    # Phase 7: needs at least one CI finding documented
     completion[7] = 100.0 if state["ci_findings"]["count"] > 0 else 0.0
 
-    # Phase 8: needs remediation plan
+    # Phase 8: needs at least one remediation output generated
     completion[8] = 100.0 if state["remediation"]["count"] > 0 else 0.0
 
     return completion
@@ -313,9 +364,16 @@ def _detect_completion() -> dict[int, float]:
 def _get_current_phase_status() -> dict[str, Any]:
     """Return current phase info and completion percentages.
 
+    Justification:
+        Provides the LLM with structured data about audit position,
+        used as the primary orientation mechanism before deciding
+        which tools to call next.
+
     Returns:
-        Dict with current_phase (int), phase_name (str), and
-        completion (dict of phase -> percentage).
+        Dict with keys:
+        - current_phase (int): The active phase number (1-8).
+        - phase_name (str): Human-readable name of the current phase.
+        - completion (dict[int, float]): Phase-to-percentage mapping.
     """
     completion = _detect_completion()
     return {
@@ -326,10 +384,18 @@ def _get_current_phase_status() -> dict[str, Any]:
 
 
 def _advance_phase() -> str:
-    """Move to the next phase. Caps at phase 8.
+    """Move to the next phase. Caps at phase 8 (no-op if already there).
+
+    Justification:
+        Linear advancement matches the sequential audit workflow. There is
+        no "go back" because earlier phase data remains accessible and
+        the LLM can always call follow_audit_plan with an explicit phase.
 
     Returns:
-        Guidance text for the new current phase.
+        Confirmation message plus guidance text for the new current phase.
+
+    Side effects:
+        Increments module-level _current_phase (capped at 8).
     """
     global _current_phase
     if _current_phase < 8:
@@ -340,11 +406,16 @@ def _advance_phase() -> str:
 def _follow_audit_plan(phase: int | None = None) -> str:
     """Get guidance for the current or specified phase.
 
+    Justification:
+        Allows the LLM to either follow the natural sequence (no argument)
+        or jump to a specific phase's guidance for reference without
+        changing _current_phase.
+
     Args:
-        phase: Optional phase number. If None, uses current phase.
+        phase: Optional phase number (1-8). If None, uses _current_phase.
 
     Returns:
-        Guidance markdown for the requested phase.
+        Markdown guidance string for the requested phase.
     """
     target = phase if phase is not None else _current_phase
     return _get_phase_guidance(target)
@@ -353,8 +424,15 @@ def _follow_audit_plan(phase: int | None = None) -> str:
 def _get_audit_progress() -> str:
     """Generate a markdown progress report showing all phases.
 
+    Justification:
+        Serves as the audit "home screen" - a single view of overall
+        progress that the LLM can use to orient itself and report
+        status to the user.
+
     Returns:
-        Markdown string with phase names, status icons, and completion %.
+        Markdown string with phase names, status icons, and completion
+        percentages. Icons: checkmark (complete), half-circle (partial),
+        play (current), circle (not started).
     """
     completion = _detect_completion()
     lines = ["# Audit Progress", ""]
@@ -384,12 +462,15 @@ def _get_audit_progress() -> str:
 def register_tools(mcp: FastMCP) -> None:
     """Register step orchestrator tools with the MCP server.
 
-    Provides phase guidance, status tracking, and advancement tools.
-    These are the "navigation" tools the LLM uses to move through
-    the audit workflow.
+    Exposes four navigation tools: phase status, advance, guidance, and
+    progress. These are the "navigation" tools the LLM uses to move
+    through the audit workflow.
 
     Args:
         mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers 4 tool handlers on the provided MCP server.
     """
 
     @mcp.tool()

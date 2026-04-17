@@ -4,10 +4,35 @@ Provides file discovery, classification, and CRUD for test/source entries.
 The scan walks the directory tree, classifies files as source or test based
 on path patterns, and detects CI configs, coverage artifacts, and benchmarks.
 
-Global state: _test_entries, _source_entries, _inventory_summary.
-Reset via _clear_inventory().
+Architecture role:
+    This module is the data foundation for the entire audit. Phase 2 populates
+    the inventory that all subsequent phases depend on: Phase 3 uses source/test
+    entries for static mapping, Phase 4 cross-references coverage against them,
+    and Phase 5 uses them as evidence for gap findings. The step_orchestrator
+    checks inventory counts to auto-detect Phase 2 completion.
 
-See also: models/inventory_models.py for the data models.
+Key design decisions:
+    - Test classification uses regex patterns on file paths rather than parsing
+      file contents, because it must be fast (thousands of files) and language-
+      agnostic. The tradeoff is that unconventionally-named tests are missed,
+      which is why manual add_test_entry exists.
+    - Test level is inferred from directory names (e.g., "unit/", "e2e/") with
+      a fallback to UNIT. This heuristic works for most projects but the LLM
+      should review and correct misclassifications.
+    - Sequential IDs (T-001, S-001) are used instead of UUIDs for human
+      readability in audit reports and LLM context windows.
+
+Internal flow:
+    1. _run_inventory_scan walks the directory tree respecting _SKIP_DIRS
+    2. Each file is classified as test or source based on _TEST_PATTERNS
+    3. Test files get level/size inferred from directory names
+    4. Source files get language detected from file extension
+    5. CI configs and coverage artifacts are found via glob patterns
+    6. Results populate _test_entries, _source_entries, _inventory_summary
+
+See also: models/inventory_models.py for TestEntry, SourceEntry, InventorySummary.
+See also: models/project_models.py for the Language enum used in source detection.
+See also: step_orchestrator.py which checks inventory counts for Phase 2 completion.
 """
 
 from __future__ import annotations
@@ -30,9 +55,20 @@ from lacuna_mcp_server.models.project_models import Language
 # Module-level state
 # ──────────────────────────────────────────────
 
+# Discovered test entries keyed by sequential ID (T-001, T-002, ...).
+# Populated by _run_inventory_scan or _add_test_entry. Cleared by _clear_inventory.
 _test_entries: dict[str, TestEntry] = {}
+
+# Discovered source entries keyed by sequential ID (S-001, S-002, ...).
+# Populated by _run_inventory_scan or _add_source_entry. Cleared by _clear_inventory.
 _source_entries: dict[str, SourceEntry] = {}
+
+# Aggregate summary computed after scan. Re-derived from entries on each
+# _format_scan_summary call so it stays accurate after manual add/clear.
 _inventory_summary = InventorySummary()
+
+# Auto-incrementing counters for sequential ID generation.
+# Reset to 1 by _clear_inventory to keep IDs predictable in tests.
 _next_test_id: int = 1
 _next_source_id: int = 1
 
@@ -40,17 +76,21 @@ _next_source_id: int = 1
 # Classification patterns
 # ──────────────────────────────────────────────
 
-# Regex patterns that identify a file as a test file
+# Regex patterns that identify a file as a test file based on its path.
+# Covers the most common naming conventions across Python, JS/TS, Go, and Rust.
+# Files not matching any pattern are classified as source files.
 _TEST_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"test_[^/]*\.py$"),          # Python: test_*.py
     re.compile(r"[^/]*_test\.py$"),           # Python: *_test.py
-    re.compile(r"[^/]*\.test\.[jt]sx?$"),     # JS/TS: *.test.js, *.test.ts
-    re.compile(r"[^/]*\.spec\.[jt]sx?$"),     # JS/TS: *.spec.js, *.spec.ts
+    re.compile(r"[^/]*\.test\.[jt]sx?$"),     # JS/TS: *.test.js, *.test.ts, *.test.jsx, *.test.tsx
+    re.compile(r"[^/]*\.spec\.[jt]sx?$"),     # JS/TS: *.spec.js, *.spec.ts, *.spec.jsx, *.spec.tsx
     re.compile(r"[^/]*_test\.go$"),           # Go: *_test.go
     re.compile(r"[^/]*_test\.rs$"),           # Rust: *_test.rs
 ]
 
-# Map directory name fragments to test levels
+# Map directory name fragments to test levels. When a test file's path
+# contains one of these directory names, it is classified at that level.
+# Order does not matter - first match in path parts wins (see _detect_level).
 _LEVEL_DIRS: dict[str, TestLevel] = {
     "unit": TestLevel.UNIT,
     "integration": TestLevel.INTEGRATION,
@@ -65,7 +105,9 @@ _LEVEL_DIRS: dict[str, TestLevel] = {
     "regression": TestLevel.REGRESSION,
 }
 
-# Default size per level - heuristic, user can override
+# Default test size per level - a heuristic based on typical execution time.
+# Users can override via add_test_entry. Unit tests are small (fast, no I/O),
+# integration tests are medium (some I/O), E2E/perf tests are large (slow).
 _DEFAULT_SIZE: dict[TestLevel, TestSize] = {
     TestLevel.UNIT: TestSize.SMALL,
     TestLevel.INTEGRATION: TestSize.MEDIUM,
@@ -78,7 +120,9 @@ _DEFAULT_SIZE: dict[TestLevel, TestSize] = {
     TestLevel.OTHER: TestSize.SMALL,
 }
 
-# File extensions to Language mapping for source detection
+# File extension to Language enum mapping for source file detection.
+# Only extensions in this map are considered source files during scan;
+# all others (e.g., .md, .yml, .json) are silently skipped.
 _EXT_TO_LANG: dict[str, Language] = {
     ".py": Language.PYTHON,
     ".js": Language.JAVASCRIPT,
@@ -96,7 +140,9 @@ _EXT_TO_LANG: dict[str, Language] = {
     ".h": Language.CPP,
 }
 
-# CI config file patterns
+# Glob patterns for CI configuration files. Used during scan to populate
+# _inventory_summary.ci_files so Phase 7 (CI Orchestration Audit) knows
+# which files to analyze.
 _CI_PATTERNS: list[str] = [
     ".github/workflows/*.yml",
     ".github/workflows/*.yaml",
@@ -108,7 +154,9 @@ _CI_PATTERNS: list[str] = [
     ".travis.yml",
 ]
 
-# Coverage artifact patterns
+# Glob patterns for coverage report artifacts. Used during scan to populate
+# _inventory_summary.coverage_artifacts so Phase 4 (Dynamic Coverage Analysis)
+# knows which reports to ingest.
 _COVERAGE_PATTERNS: list[str] = [
     "coverage.xml",
     "coverage.json",
@@ -120,7 +168,9 @@ _COVERAGE_PATTERNS: list[str] = [
     "coverage/",
 ]
 
-# Directories to always skip during scan
+# Directories to always skip during scan. These contain generated code,
+# dependency caches, or VCS metadata that would pollute the inventory
+# with non-project files.
 _SKIP_DIRS: set[str] = {
     ".git", "node_modules", ".venv", "venv", "__pycache__",
     ".tox", ".mypy_cache", ".pytest_cache", "dist", "build",
@@ -134,7 +184,18 @@ _SKIP_DIRS: set[str] = {
 
 
 def _gen_test_id() -> str:
-    """Generate next sequential test entry ID (T-001, T-002, ...)."""
+    """Generate next sequential test entry ID (T-001, T-002, ...).
+
+    Justification:
+        Sequential IDs are more readable than UUIDs in audit reports
+        and LLM context windows, and the zero-padded format sorts naturally.
+
+    Returns:
+        A string ID in the format T-NNN.
+
+    Side effects:
+        Increments module-level _next_test_id counter.
+    """
     global _next_test_id
     tid = f"T-{_next_test_id:03d}"
     _next_test_id += 1
@@ -142,7 +203,18 @@ def _gen_test_id() -> str:
 
 
 def _gen_source_id() -> str:
-    """Generate next sequential source entry ID (S-001, S-002, ...)."""
+    """Generate next sequential source entry ID (S-001, S-002, ...).
+
+    Justification:
+        Mirrors _gen_test_id for consistency. Source IDs use "S-" prefix
+        to distinguish from test IDs ("T-") at a glance.
+
+    Returns:
+        A string ID in the format S-NNN.
+
+    Side effects:
+        Increments module-level _next_source_id counter.
+    """
     global _next_source_id
     sid = f"S-{_next_source_id:03d}"
     _next_source_id += 1
@@ -150,22 +222,55 @@ def _gen_source_id() -> str:
 
 
 def _is_test_file(rel_path: str) -> bool:
-    """Check if a file path matches test file patterns."""
+    """Check if a file path matches any known test file naming pattern.
+
+    Justification:
+        Path-based classification is fast and language-agnostic, avoiding
+        the need to parse file contents during the scan phase.
+
+    Args:
+        rel_path: File path relative to the scan root.
+
+    Returns:
+        True if the path matches any pattern in _TEST_PATTERNS.
+    """
     return any(p.search(rel_path) for p in _TEST_PATTERNS)
 
 
 def _detect_level(rel_path: str) -> TestLevel:
-    """Detect test level from directory names in the path."""
+    """Detect test level from directory names in the file path.
+
+    Walks the path components looking for known directory names
+    (e.g., "unit", "integration", "e2e"). Returns UNIT as the default
+    because most test files without explicit directory classification
+    are unit tests.
+
+    Args:
+        rel_path: File path relative to the scan root.
+
+    Returns:
+        The detected TestLevel, or TestLevel.UNIT as fallback.
+    """
     parts = Path(rel_path).parts
     for part in parts:
         lower = part.lower()
         if lower in _LEVEL_DIRS:
             return _LEVEL_DIRS[lower]
-    return TestLevel.UNIT  # Default
+    return TestLevel.UNIT  # Default - most tests without explicit dir are unit tests
 
 
 def _should_skip(path: Path) -> bool:
-    """Check if a directory should be skipped during scan."""
+    """Check if a directory should be skipped during scan.
+
+    Skips directories in _SKIP_DIRS and any hidden directories (starting
+    with ".") to avoid scanning VCS metadata, caches, and generated output.
+
+    Args:
+        path: A Path object representing a directory component.
+
+    Returns:
+        True if the directory should be excluded from the scan.
+    """
     return path.name in _SKIP_DIRS or path.name.startswith(".")
 
 
@@ -181,11 +286,23 @@ def _run_inventory_scan(directory: str = ".") -> str:
     CI configs and coverage artifacts. Populates _test_entries,
     _source_entries, and _inventory_summary.
 
+    Justification:
+        Automated discovery is the foundation of Phase 2. Manual entry
+        alone would be impractical for large codebases, so we scan first
+        and let the user correct via add_test_entry/add_source_entry.
+
     Args:
-        directory: Root directory to scan.
+        directory: Root directory to scan. Defaults to current directory.
 
     Returns:
-        Markdown summary of scan results.
+        Markdown summary of scan results including file counts,
+        roots, CI files, and coverage artifacts.
+
+    Side effects:
+        Populates _test_entries, _source_entries, and _inventory_summary.
+        Increments _next_test_id and _next_source_id counters.
+        Does NOT clear existing entries - call _clear_inventory first
+        if a fresh scan is needed.
     """
     global _inventory_summary
     root = Path(directory).resolve()
@@ -194,27 +311,28 @@ def _run_inventory_scan(directory: str = ".") -> str:
     source_roots: set[str] = set()
     test_roots: set[str] = set()
 
-    # Find CI files
+    # Find CI files using glob patterns - feeds Phase 7 CI audit
     for pattern in _CI_PATTERNS:
         for match in root.glob(pattern):
             ci_files.append(str(match.relative_to(root)))
 
-    # Find coverage artifacts
+    # Find coverage artifacts using glob patterns - feeds Phase 4 coverage analysis
     for pattern in _COVERAGE_PATTERNS:
         for match in root.glob(pattern):
             coverage_artifacts.append(str(match.relative_to(root)))
 
-    # Walk directory tree
+    # Walk directory tree, classifying each file as test or source
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
-        # Skip excluded directories
+        # Skip excluded directories by checking all parent components
         if any(_should_skip(p) for p in path.relative_to(root).parents if p != Path(".")):
             continue
 
         rel = str(path.relative_to(root))
         ext = path.suffix.lower()
 
+        # Only process files with recognized source code extensions
         if ext not in _EXT_TO_LANG:
             continue
 
@@ -231,7 +349,7 @@ def _run_inventory_scan(directory: str = ".") -> str:
                 level=level,
                 size=size,
             )
-            # Track test root (first directory component)
+            # Track test root directory for summary (first path component)
             parts = Path(rel).parts
             if len(parts) > 1:
                 test_roots.add(parts[0])
@@ -247,11 +365,12 @@ def _run_inventory_scan(directory: str = ".") -> str:
                 language=lang,
                 line_count=line_count,
             )
+            # Track source root directory for summary (first path component)
             parts = Path(rel).parts
             if len(parts) > 1:
                 source_roots.add(parts[0])
 
-    # Build summary
+    # Build aggregate summary from discovered entries
     tests_by_level: dict[str, int] = {}
     tests_by_size: dict[str, int] = {}
     for entry in _test_entries.values():
@@ -275,13 +394,22 @@ def _run_inventory_scan(directory: str = ".") -> str:
 def _format_scan_summary() -> str:
     """Format the inventory summary as markdown.
 
-    Computes counts from current entries so the summary is always
-    accurate even after manual add/clear operations.
+    Recomputes counts from current entries rather than using cached values
+    so the summary is always accurate even after manual add/clear operations.
+
+    Justification:
+        Deriving counts from live state avoids stale data bugs where the
+        summary disagrees with the actual entries after manual edits.
+
+    Returns:
+        Markdown-formatted summary with file counts, roots, CI files,
+        coverage artifacts, and breakdowns by test level and size.
     """
     s = _inventory_summary
     total_source = len(_source_entries)
     total_test = len(_test_entries)
 
+    # Recompute from live entries rather than using cached summary values
     tests_by_level: dict[str, int] = {}
     tests_by_size: dict[str, int] = {}
     for entry in _test_entries.values():
@@ -316,17 +444,32 @@ def _add_test_entry(
     size: str,
     framework: str = "",
 ) -> str:
-    """Manually add a test entry.
+    """Manually add a test entry to the inventory.
+
+    Justification:
+        Automated scan may miss unconventionally-named test files or
+        misclassify test levels. This allows the LLM or user to correct
+        the inventory before subsequent phases depend on it.
 
     Args:
-        file_path: Path relative to repo root.
-        test_name: Test function or file name.
-        level: Test level (must match TestLevel enum).
-        size: Test size (must match TestSize enum).
-        framework: Optional test framework name.
+        file_path: Path relative to repo root (e.g., "tests/unit/test_auth.py").
+        test_name: Test function or file name for display.
+        level: Test level string - must match a TestLevel enum value
+               (unit, integration, e2e, performance, fuzz, property, smoke,
+               regression, other).
+        size: Test size string - must match a TestSize enum value
+              (small, medium, large).
+        framework: Optional test framework name (e.g., "pytest", "jest").
 
     Returns:
-        Confirmation with the generated ID.
+        Confirmation string with the generated ID.
+
+    Raises:
+        ValueError: If level or size does not match a valid enum value
+                    (raised by Pydantic/enum constructor).
+
+    Side effects:
+        Adds entry to _test_entries dict and increments _next_test_id.
     """
     tid = _gen_test_id()
     _test_entries[tid] = TestEntry(
@@ -345,15 +488,27 @@ def _add_source_entry(
     language: str,
     line_count: int = 0,
 ) -> str:
-    """Manually add a source entry.
+    """Manually add a source entry to the inventory.
+
+    Justification:
+        Complements _add_test_entry for source files. Useful when the scan
+        skips files due to unrecognized extensions or excluded directories.
 
     Args:
-        file_path: Path relative to repo root.
-        language: Language name (must match Language enum).
-        line_count: Number of lines in the file.
+        file_path: Path relative to repo root (e.g., "src/core/auth.py").
+        language: Language name string - must match a Language enum value
+                  (e.g., "Python", "JavaScript", "TypeScript").
+        line_count: Number of lines in the file. Defaults to 0 if unknown.
 
     Returns:
-        Confirmation with the generated ID.
+        Confirmation string with the generated ID.
+
+    Raises:
+        ValueError: If language does not match a valid Language enum value
+                    (raised by Pydantic/enum constructor).
+
+    Side effects:
+        Adds entry to _source_entries dict and increments _next_source_id.
     """
     sid = _gen_source_id()
     _source_entries[sid] = SourceEntry(
@@ -366,14 +521,19 @@ def _add_source_entry(
 
 
 def _list_test_entries(level: str | None = None, size: str | None = None) -> str:
-    """List test entries, optionally filtered.
+    """List test entries, optionally filtered by level and/or size.
+
+    Justification:
+        Allows the LLM to review specific subsets of the inventory
+        (e.g., all integration tests, all large tests) for targeted analysis.
 
     Args:
-        level: Filter by TestLevel value.
-        size: Filter by TestSize value.
+        level: Optional filter - only show entries matching this TestLevel value.
+        size: Optional filter - only show entries matching this TestSize value.
 
     Returns:
-        Markdown-formatted list of test entries.
+        Markdown-formatted list of matching test entries with ID, path,
+        level, and size. Returns a "not found" message if no entries match.
     """
     entries = list(_test_entries.values())
     if level:
@@ -393,11 +553,16 @@ def _list_test_entries(level: str | None = None, size: str | None = None) -> str
 def _list_source_entries(language: str | None = None) -> str:
     """List source entries, optionally filtered by language.
 
+    Justification:
+        Allows the LLM to review source files by language for targeted
+        analysis (e.g., "show me all Python source files").
+
     Args:
-        language: Filter by Language value.
+        language: Optional filter - only show entries matching this Language value.
 
     Returns:
-        Markdown-formatted list of source entries.
+        Markdown-formatted list of matching source entries with ID, path,
+        language, and line count. Returns a "not found" message if empty.
     """
     entries = list(_source_entries.values())
     if language:
@@ -415,17 +580,30 @@ def _list_source_entries(language: str | None = None) -> str:
 def _get_inventory_summary() -> str:
     """Return the current inventory summary as markdown.
 
+    Justification:
+        Provides a quick aggregate view without listing every entry,
+        useful for the LLM to assess Phase 2 completeness.
+
     Returns:
-        Markdown-formatted summary.
+        Markdown-formatted summary (delegates to _format_scan_summary).
     """
     return _format_scan_summary()
 
 
 def _clear_inventory() -> str:
-    """Reset all inventory state.
+    """Reset all inventory state to empty.
+
+    Justification:
+        Allows starting the inventory scan over from scratch without
+        restarting the entire server. Resets ID counters to 1 so
+        subsequent scans produce predictable IDs.
 
     Returns:
         Confirmation string.
+
+    Side effects:
+        Clears _test_entries, _source_entries, resets _inventory_summary,
+        and resets both ID counters to 1.
     """
     global _next_test_id, _next_source_id, _inventory_summary
     _test_entries.clear()
@@ -444,8 +622,15 @@ def _clear_inventory() -> str:
 def register_tools(mcp: FastMCP) -> None:
     """Register test inventory tools with the MCP server.
 
+    Exposes seven tools for Phase 2: scan, manual add (test/source),
+    list (test/source), summary, and clear. These populate the inventory
+    that all subsequent phases depend on.
+
     Args:
-        mcp: The FastMCP server instance.
+        mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers 7 tool handlers on the provided MCP server.
     """
 
     @mcp.tool()
