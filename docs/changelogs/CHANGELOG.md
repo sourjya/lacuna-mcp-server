@@ -2,6 +2,15 @@
 
 ## 2026-04-17
 
+### Commenting Standards Pass (Complete)
+
+- Applied detailed commenting standards to all 19 source files
+- Module docstrings: added architecture role paragraphs, key design decisions, internal flow descriptions
+- Function docstrings: added justification (why it exists), side effects, raises, cross-module references
+- State variables: documented constraints, valid ranges, lifecycle, mutation strategy
+- Inline comments: added why-not-what explanations, cross-module relationship notes, threshold rationale
+- Zero logic changes - comments and docstrings only
+
 ### spec-17-audit-plan (Complete)
 
 - **tools/audit_plan.py**: Master plan generation with code detection, full 8-phase plan with tool sequences, getting started guide. 1 MCP tool

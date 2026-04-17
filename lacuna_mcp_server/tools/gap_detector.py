@@ -1,14 +1,38 @@
 """Gap detector tools for Phase 5 of the audit workflow.
 
-Provides automatic gap detection from inventory and coverage data,
-plus CRUD operations on findings. The detect_gaps function identifies
-unmapped source files, low-coverage files, and weakly-covered files,
-creating Finding objects with evidence and R-QPS tags.
+Architecture role: This module is the primary gap detection engine. It sits
+between the data-gathering phases (inventory Phase 2, coverage Phases 3-4) and
+the analysis phases (deep checks Phase 6, scoring Phase 8). It reads cross-module
+state from coverage_analyzer and test_inventory, then produces Finding objects
+that flow downstream into scoring_engine and remediation_planner.
 
-Global state: _findings dict keyed by finding ID (TG-001, TG-002, ...).
-Reset via _clear_findings().
+Key design decisions:
+- Findings use a TG-xxx ID prefix (Testing Gap) to distinguish them from
+  deep_checks.py's DC-xxx findings. Both use the same Finding model from
+  models/finding_models.py and both feed into scoring_engine.
+- Auto-detection (_detect_gaps) runs three sub-detectors in sequence:
+  unmapped sources, low coverage, and weak branch coverage. Each creates
+  findings independently - there's no deduplication because the gap types
+  are distinct (MISSING vs WEAK).
+- CRUD operations (add/get/update/delete/list/clear) are exposed as MCP tools
+  so the LLM agent can manually create findings for gaps that auto-detection
+  missed, or remove false positives. This human-in-the-loop design is
+  intentional - heuristic detection is imperfect.
+- The update_finding tool accepts kwargs and uses setattr, which means it can
+  update any Finding field. This is flexible but relies on the LLM providing
+  valid field names - Pydantic validation catches invalid values at runtime.
 
-See also: models/finding_models.py for the Finding model.
+Internal flow:
+1. LLM calls detect_gaps after inventory and coverage data are populated.
+2. _detect_gaps calls three sub-detectors that read cross-module state.
+3. Sub-detectors call _add_finding to create Finding objects in _findings.
+4. LLM reviews findings via list_findings/get_finding, adjusts via update/delete.
+5. Findings are consumed by scoring_engine and exported by comprehensive_exporter.
+
+See also: models/finding_models.py for the Finding model and enums
+See also: tools/deep_checks.py for Phase 6 deep analysis findings
+See also: tools/coverage_analyzer.py for _file_coverages and _source_to_test_map
+See also: tools/test_inventory.py for _source_entries and _test_entries
 """
 
 from __future__ import annotations
@@ -28,12 +52,30 @@ from lacuna_mcp_server.models.finding_models import (
 # Module-level state
 # ──────────────────────────────────────────────
 
+# Primary findings store, keyed by ID (TG-001, TG-002, ...).
+# Populated by _detect_gaps auto-detection and manual _add_finding calls.
+# Consumed by scoring_engine (Phase 8) and comprehensive_exporter (Phase 9).
+# Cleared via _clear_findings(). Separate from deep_checks._deep_check_findings.
 _findings: dict[str, Finding] = {}
+
+# Auto-incrementing counter for generating TG-xxx IDs.
+# Reset to 1 when _clear_findings() is called.
 _next_finding_id: int = 1
 
 
 def _gen_finding_id() -> str:
-    """Generate next sequential finding ID (TG-001, TG-002, ...)."""
+    """Generate the next sequential finding ID.
+
+    Produces IDs in the format TG-001, TG-002, etc. The TG prefix (Testing Gap)
+    distinguishes these from deep_checks.py's DC-xxx IDs so both can coexist
+    in scoring and export without collision.
+
+    Returns:
+        A string ID like "TG-001".
+
+    Side effects:
+        Increments the module-level _next_finding_id counter.
+    """
     global _next_finding_id
     fid = f"TG-{_next_finding_id:03d}"
     _next_finding_id += 1
@@ -55,20 +97,29 @@ def _add_finding(
     recommended_action: str = "",
     evidence_files: list[str] | None = None,
 ) -> str:
-    """Add a finding manually.
+    """Create a Finding and store it in _findings.
+
+    Used by both auto-detection sub-detectors and the manual add_finding MCP
+    tool. Converts raw string arguments to enum values via Pydantic validation -
+    invalid category/gap_type/confidence strings will raise ValueError.
 
     Args:
-        category: FindingCategory value.
-        title: Short title.
-        summary: Detailed description.
-        gap_type: GapType value.
-        risk: Risk score 1-5.
-        confidence: Confidence level.
-        recommended_action: Suggested fix.
-        evidence_files: Optional list of file paths as evidence.
+        category: FindingCategory value string (e.g. "unit", "integration", "ci").
+            Must match a FindingCategory enum value.
+        title: Short human-readable title for the finding.
+        summary: Detailed description of the gap and why it matters.
+        gap_type: GapType value string (e.g. "missing", "weak", "redundant").
+            Must match a GapType enum value.
+        risk: Risk score 1-5, where 5 is highest business impact. Defaults to 1.
+        confidence: Confidence level string ("low", "medium", "high").
+        recommended_action: Suggested remediation step for the LLM/user.
+        evidence_files: File paths that support this finding.
 
     Returns:
-        Confirmation with finding ID.
+        Confirmation string with the assigned finding ID.
+
+    Side effects:
+        Adds a new Finding to _findings and increments _next_finding_id.
     """
     fid = _gen_finding_id()
     evidence = Evidence(files=evidence_files or [])
@@ -88,10 +139,16 @@ def _add_finding(
 
 
 def _get_finding(finding_id: str) -> str:
-    """Get details of a specific finding.
+    """Retrieve a single finding's details as markdown.
+
+    Justification: The LLM needs to inspect individual findings to decide
+    whether to keep, update, or delete them after auto-detection.
+
+    Args:
+        finding_id: The TG-xxx ID to look up.
 
     Returns:
-        Markdown-formatted finding details or error.
+        Markdown-formatted finding details, or an error string if not found.
     """
     f = _findings.get(finding_id)
     if not f:
@@ -114,14 +171,24 @@ def _get_finding(finding_id: str) -> str:
 
 
 def _update_finding(finding_id: str, **kwargs: object) -> str:
-    """Update fields on an existing finding.
+    """Update fields on an existing finding via setattr.
+
+    Justification: The LLM may need to adjust auto-detected findings - e.g.
+    changing risk scores after reviewing evidence, or updating summaries with
+    additional context. Using kwargs + setattr keeps this flexible without
+    needing a parameter for every Finding field.
 
     Args:
-        finding_id: ID of the finding to update.
-        **kwargs: Fields to update (title, summary, risk, etc.).
+        finding_id: The TG-xxx ID to update.
+        **kwargs: Field name/value pairs to set. Only non-None values with
+            matching attribute names on Finding are applied. Invalid field
+            names are silently ignored (hasattr check).
 
     Returns:
-        Confirmation or error.
+        Confirmation string, or error if finding not found.
+
+    Side effects:
+        Mutates the Finding object in _findings in place.
     """
     f = _findings.get(finding_id)
     if not f:
@@ -134,10 +201,20 @@ def _update_finding(finding_id: str, **kwargs: object) -> str:
 
 
 def _delete_finding(finding_id: str) -> str:
-    """Delete a finding.
+    """Remove a finding from _findings.
+
+    Justification: Auto-detection produces false positives. The LLM needs
+    to be able to remove them so they don't pollute scoring and reports.
+
+    Args:
+        finding_id: The TG-xxx ID to delete.
 
     Returns:
-        Confirmation or error.
+        Confirmation string, or error if finding not found.
+
+    Side effects:
+        Removes the Finding from _findings. Does not decrement _next_finding_id
+        (IDs are never reused to maintain stable references).
     """
     if finding_id not in _findings:
         return f"Error: finding {finding_id} not found."
@@ -152,8 +229,17 @@ def _list_findings(
 ) -> str:
     """List findings with optional filters.
 
+    Justification: The LLM needs to see all findings at a glance to plan
+    triage, and filtering by category/gap_type/confidence helps focus on
+    specific areas (e.g. "show me all missing unit test findings").
+
+    Args:
+        category: Optional FindingCategory value to filter by.
+        gap_type: Optional GapType value to filter by.
+        confidence: Optional Confidence value to filter by.
+
     Returns:
-        Markdown-formatted list.
+        Markdown-formatted list of matching findings, or "No findings found."
     """
     entries = list(_findings.values())
     if category:
@@ -173,10 +259,16 @@ def _list_findings(
 
 
 def _clear_findings() -> str:
-    """Reset all findings.
+    """Reset all findings and the ID counter.
+
+    Called when the user wants to re-run gap detection from scratch. Does not
+    affect deep_checks._deep_check_findings - the two stores are independent.
 
     Returns:
-        Confirmation.
+        Confirmation string.
+
+    Side effects:
+        Clears _findings dict and resets _next_finding_id to 1.
     """
     global _next_finding_id
     _findings.clear()
@@ -190,15 +282,27 @@ def _clear_findings() -> str:
 
 
 def _detect_gaps() -> str:
-    """Automatically detect testing gaps from inventory and coverage data.
+    """Run all automatic gap detection sub-detectors.
 
-    Checks for:
-    1. Source files with no test mapping (MISSING)
-    2. Files with low line coverage (WEAK)
-    3. Files with high line but low branch coverage (WEAK)
+    Orchestrates three detection passes in sequence:
+    1. Unmapped sources - files with no test mapping (MISSING gaps)
+    2. Low coverage - files below 50% line coverage (WEAK gaps)
+    3. Weak branch coverage - high line but low branch coverage (WEAK gaps)
+
+    Each sub-detector reads cross-module state from coverage_analyzer and
+    test_inventory via deferred imports. New findings accumulate alongside
+    any existing findings (no clearing before detection).
+
+    Justification: Running all three detectors together is the common case
+    for Phase 5. Individual sub-detectors are private because the LLM
+    doesn't need to call them separately - it can filter results via
+    list_findings instead.
 
     Returns:
-        Markdown summary of detected gaps.
+        Markdown summary with count of new findings detected.
+
+    Side effects:
+        Adds findings to _findings via _add_finding calls in sub-detectors.
     """
     count_before = len(_findings)
 
@@ -211,7 +315,18 @@ def _detect_gaps() -> str:
 
 
 def _detect_unmapped_sources() -> None:
-    """Create MISSING findings for source files with no test mapping."""
+    """Create MISSING findings for source files with no test mapping.
+
+    A source file is "unmapped" if it doesn't appear in coverage_analyzer's
+    _source_to_test_map, meaning no test file was matched to it via naming
+    conventions. This is the most basic gap - code with zero test coverage intent.
+
+    Side effects:
+        Reads from coverage_analyzer._source_to_test_map and
+        test_inventory._source_entries (cross-module state).
+        Adds MISSING findings to _findings.
+    """
+    # Deferred imports to read cross-module state at call time.
     from lacuna_mcp_server.tools.coverage_analyzer import _source_to_test_map
     from lacuna_mcp_server.tools.test_inventory import _source_entries
 
@@ -230,7 +345,18 @@ def _detect_unmapped_sources() -> None:
 
 
 def _detect_low_coverage() -> None:
-    """Create WEAK findings for files with line coverage below 50%."""
+    """Create WEAK findings for files with line coverage below 50%.
+
+    The 50% threshold is deliberately low - it catches only the worst cases.
+    Files between 50-80% are not flagged here because they may be adequately
+    tested for their risk level. The scoring_engine applies more nuanced
+    risk-adjusted thresholds later.
+
+    Side effects:
+        Reads from coverage_analyzer._file_coverages (cross-module state).
+        Adds WEAK findings to _findings.
+    """
+    # Deferred import to read coverage state populated in Phases 3-4.
     from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
 
     for fc in _file_coverages.values():
@@ -248,10 +374,25 @@ def _detect_low_coverage() -> None:
 
 
 def _detect_weak_branch_coverage() -> None:
-    """Create WEAK findings for files with high line but low branch coverage."""
+    """Create WEAK findings for files with high line but low branch coverage.
+
+    Targets files with >=70% line coverage but <50% branch coverage. This
+    pattern indicates tests that exercise the happy path but skip error
+    handling, edge cases, and conditional branches - a common "coverage
+    theater" problem.
+
+    Branch rate of -1.0 means branch data is unavailable (e.g. LCOV without
+    BRDA lines), so we skip those files (the 0 <= check excludes -1.0).
+
+    Side effects:
+        Reads from coverage_analyzer._file_coverages (cross-module state).
+        Adds WEAK findings to _findings.
+    """
+    # Deferred import to read coverage state populated in Phases 3-4.
     from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
 
     for fc in _file_coverages.values():
+        # branch_rate == -1.0 means no branch data available; skip those.
         if fc.line_rate >= 0.7 and 0 <= fc.branch_rate < 0.5:
             _add_finding(
                 category="unit",
@@ -273,8 +414,16 @@ def _detect_weak_branch_coverage() -> None:
 def register_tools(mcp: FastMCP) -> None:
     """Register gap detector tools with the MCP server.
 
+    Follows the register_tools(mcp) pattern used by all tool modules in tools/.
+    Exposes the full CRUD surface (add/get/update/delete/list/clear) plus the
+    auto-detection entry point. Each tool is a thin async wrapper around the
+    underscore-prefixed core logic functions above.
+
     Args:
-        mcp: The FastMCP server instance.
+        mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers 7 tools on the MCP server.
     """
 
     @mcp.tool()

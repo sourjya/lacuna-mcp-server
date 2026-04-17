@@ -1,15 +1,41 @@
 """Coverage analyzer tools for Phases 3-4 of the audit workflow.
 
-Parses Cobertura XML and LCOV coverage reports, builds static
-test-to-code mappings via naming conventions, and provides query
-tools for coverage summary, uncovered files, and weakly-covered files.
+This module handles two related concerns: static test-to-code mapping (Phase 3)
+and dynamic coverage report parsing (Phase 4). It parses Cobertura XML and LCOV
+coverage reports, builds test-to-source file mappings via naming conventions,
+and provides query tools for coverage summary, uncovered files, and
+weakly-covered files.
 
-Uses stdlib xml.etree for XML parsing - no external dependencies.
+Architecture role: Sits between the inventory phase (test_inventory.py, Phase 2)
+and gap detection (gap_detector.py, Phase 5). The inventory tells us what files
+exist; this module tells us how well they are tested. Gap detection then combines
+both signals to classify testing gaps. The static test map (Phase 3) also feeds
+into gap detection as evidence of which source files have no corresponding tests.
 
-Global state: _file_coverages, _test_to_source_map, _source_to_test_map.
-Reset via _clear_coverage_data().
+Key design decisions:
+- Uses stdlib xml.etree.ElementTree for XML parsing rather than lxml or
+  defusedxml. This avoids an external dependency for a non-security-critical
+  parse (coverage reports are trusted local files, not untrusted input).
+- Cobertura and LCOV are the only supported formats because they cover the
+  vast majority of coverage tools (pytest-cov, Istanbul/nyc, Jest, Vitest,
+  llvm-cov, gcov/geninfo all emit one of these two).
+- Format auto-detection from content rather than file extension because
+  extensions are unreliable (e.g. coverage.xml vs report.xml vs lcov.info).
+- Static test mapping uses simple naming conventions (test_foo -> foo,
+  foo.test -> foo, foo.spec -> foo) rather than AST-based import analysis.
+  This is fast and works across all languages without language-specific parsers.
+
+Internal flow:
+  Phase 3: _build_static_test_map reads from test_inventory's global state,
+    strips test prefixes/suffixes, matches against source file stems, and
+    populates _test_to_source_map / _source_to_test_map.
+  Phase 4: _ingest_coverage_report reads a file, auto-detects format,
+    delegates to _parse_cobertura_xml or _parse_lcov, and stores results
+    in _file_coverages. Query tools then filter/format this data.
 
 See also: docs/architecture/master-spec.md section 6.4
+See also: tools/test_inventory.py for the inventory data consumed by Phase 3
+See also: tools/gap_detector.py for the gap detection that consumes Phase 3-4 output
 """
 
 from __future__ import annotations
@@ -30,8 +56,26 @@ from mcp.server.fastmcp import Context, FastMCP
 class FileCoverage:
     """Per-file coverage data extracted from coverage reports.
 
-    line_rate and branch_rate are 0.0-1.0. branch_rate is -1.0
-    when branch data is not available (e.g. LCOV without BRDA).
+    Represents the coverage metrics for a single source file as reported
+    by a coverage tool. One instance per <class> element in Cobertura XML
+    or per SF: record in LCOV.
+
+    Attributes:
+        file_path: Relative path to the source file as reported by the
+            coverage tool. May not match the project's actual file paths
+            exactly (depends on how the coverage tool was configured).
+        line_rate: Fraction of lines covered, 0.0-1.0. Comes directly
+            from the coverage report's line-rate attribute (Cobertura)
+            or is computed from LH/LF (LCOV).
+        branch_rate: Fraction of branches covered, 0.0-1.0. Set to -1.0
+            when branch data is not available (e.g. LCOV without BRDA
+            records). Callers must check for -1.0 before using this value.
+        lines_covered: Absolute count of lines with at least one hit.
+        lines_total: Absolute count of instrumented lines.
+        branches_covered: Absolute count of branches taken. Currently
+            only populated from Cobertura XML.
+        branches_total: Absolute count of instrumented branches. Currently
+            only populated from Cobertura XML.
     """
 
     file_path: str
@@ -47,7 +91,14 @@ class FileCoverage:
 # Module-level state
 # ──────────────────────────────────────────────
 
+# Per-file coverage data keyed by file_path. Populated by _ingest_coverage_report.
+# Later ingestions for the same file_path overwrite earlier data (last-write-wins).
 _file_coverages: dict[str, FileCoverage] = {}
+
+# Bidirectional test-to-source mappings built by _build_static_test_map.
+# _test_to_source_map: test file path -> list of source file paths it covers.
+# _source_to_test_map: source file path -> list of test file paths that cover it.
+# These are populated from test_inventory's global state and cleared together.
 _test_to_source_map: dict[str, list[str]] = {}
 _source_to_test_map: dict[str, list[str]] = {}
 
@@ -59,14 +110,22 @@ _source_to_test_map: dict[str, list[str]] = {}
 def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
     """Parse Cobertura XML coverage report content.
 
-    Extracts per-file line/branch rates and line hit counts from
-    the standard Cobertura XML format produced by pytest-cov, Istanbul, etc.
+    Extracts per-file line/branch rates and line hit counts from the standard
+    Cobertura XML format. This format is produced by pytest-cov, Istanbul/nyc,
+    JaCoCo (with conversion), and many other tools.
+
+    The parser iterates over <class> elements (not <package>) because each
+    <class> represents one source file in the Cobertura schema.
 
     Args:
-        content: Raw XML string.
+        content: Raw XML string. Must be valid Cobertura XML.
 
     Returns:
-        List of FileCoverage objects, one per <class> element.
+        List of FileCoverage objects, one per <class> element found.
+        Returns an empty list if no <class> elements exist.
+
+    Raises:
+        xml.etree.ElementTree.ParseError: If the XML is malformed.
     """
     root = ET.fromstring(content)
     results: list[FileCoverage] = []
@@ -76,6 +135,8 @@ def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
         line_rate = float(cls.get("line-rate", "0"))
         branch_rate = float(cls.get("branch-rate", "0"))
 
+        # Count actual line hits rather than trusting the summary attributes,
+        # because some coverage tools report inaccurate summary rates.
         lines = cls.findall(".//line")
         lines_total = len(lines)
         lines_covered = sum(1 for ln in lines if int(ln.get("hits", "0")) > 0)
@@ -94,14 +155,19 @@ def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
 def _parse_lcov(content: str) -> list[FileCoverage]:
     """Parse LCOV coverage report content.
 
-    Extracts per-file line counts from the LCOV format produced by
-    geninfo, Jest, Vitest, llvm-cov, etc.
+    Extracts per-file line counts from the LCOV tracefile format. This format
+    is produced by geninfo/lcov, Jest, Vitest, llvm-cov export, and others.
+
+    LCOV records are delimited by "end_of_record" lines. Each record starts
+    with SF: (source file) and contains LF: (lines found) and LH: (lines hit).
+    Branch data (BRDA/BRF/BRH) is not parsed - branch_rate is set to -1.0.
 
     Args:
-        content: Raw LCOV string.
+        content: Raw LCOV tracefile string.
 
     Returns:
         List of FileCoverage objects, one per SF: record.
+        Returns an empty list if no complete records exist.
     """
     results: list[FileCoverage] = []
     current_file: str | None = None
@@ -119,6 +185,8 @@ def _parse_lcov(content: str) -> list[FileCoverage]:
         elif line.startswith("LH:"):
             lines_covered = int(line[3:])
         elif line == "end_of_record" and current_file:
+            # Compute rate from absolute counts rather than trusting any
+            # summary field, since not all LCOV producers include one.
             rate = lines_covered / lines_total if lines_total > 0 else 0.0
             results.append(FileCoverage(
                 file_path=current_file,
@@ -138,16 +206,27 @@ def _parse_lcov(content: str) -> list[FileCoverage]:
 
 
 def _detect_format(content: str) -> str | None:
-    """Auto-detect coverage report format from content.
+    """Auto-detect coverage report format from file content.
 
-    Returns "cobertura" for XML, "lcov" for LCOV, None for unknown.
+    Checks content structure rather than file extension because extensions
+    are unreliable (e.g. "report.xml" could be anything). XML-like content
+    is assumed to be Cobertura; LCOV is identified by its distinctive
+    line-prefix format (TN:, SF:, DA:, etc.).
+
+    Args:
+        content: Raw file content string.
+
+    Returns:
+        "cobertura" for XML-based reports, "lcov" for LCOV tracefiles,
+        None if the format cannot be determined.
     """
     stripped = content.lstrip()
     if stripped.startswith("<?xml") or stripped.startswith("<coverage") or stripped.startswith("<"):
         return "cobertura"
     if stripped.startswith("TN:") or stripped.startswith("SF:"):
         return "lcov"
-    # Check for LCOV patterns anywhere in first few lines
+    # Fallback: check first few lines for LCOV-style prefixes in case
+    # the file has leading whitespace or comments before the data.
     for line in stripped.splitlines()[:5]:
         if re.match(r"^(TN:|SF:|DA:|LF:|LH:)", line.strip()):
             return "lcov"
@@ -160,15 +239,23 @@ def _detect_format(content: str) -> str | None:
 
 
 def _ingest_coverage_report(file_path: str) -> str:
-    """Parse a coverage report file and store the results.
+    """Parse a coverage report file and store the results in module state.
 
-    Auto-detects format from content. Supports Cobertura XML and LCOV.
+    Auto-detects format from content, delegates to the appropriate parser,
+    and stores results in _file_coverages. Can be called multiple times to
+    ingest reports from different test suites - later ingestions for the same
+    source file overwrite earlier data.
 
     Args:
-        file_path: Path to the coverage report file.
+        file_path: Path to the coverage report file (Cobertura XML or LCOV).
 
     Returns:
-        Summary string or error message.
+        Summary string with count of files ingested and format detected,
+        or an error message if the file is missing, unreadable, or in an
+        unknown format.
+
+    Side effects:
+        Populates _file_coverages dict. Performs filesystem I/O.
     """
     path = Path(file_path)
     if not path.exists():
@@ -196,18 +283,32 @@ def _ingest_coverage_report(file_path: str) -> str:
 def _build_static_test_map() -> str:
     """Build test-to-source mapping using naming conventions.
 
-    Maps test files to source files by stripping test prefixes/suffixes
-    and searching the inventory for matches.
+    Maps test files to source files by stripping common test prefixes and
+    suffixes (test_, _test, .test, .spec) and matching against source file
+    stems from the inventory. This is a heuristic - it won't catch tests
+    that don't follow naming conventions, but it's fast and language-agnostic.
+
+    Depends on test_inventory module's global state (_test_entries and
+    _source_entries). Must be called after Phase 2 inventory scan.
 
     Returns:
-        Markdown summary with mapping count and unmapped files.
+        Markdown summary with mapping counts and a list of unmapped source
+        files (files with no corresponding test by naming convention).
+
+    Side effects:
+        Clears and repopulates _test_to_source_map and _source_to_test_map.
+        Imports from test_inventory at call time (not module load) to avoid
+        circular import issues.
     """
+    # Deferred import to avoid circular dependency - test_inventory and
+    # coverage_analyzer both live in tools/ and could be imported in any order.
     from lacuna_mcp_server.tools.test_inventory import _source_entries, _test_entries
 
     _test_to_source_map.clear()
     _source_to_test_map.clear()
 
-    # Build a lookup of source file basenames to full paths
+    # Build a lookup of source file basenames (without extension) to full paths.
+    # Multiple source files can share a stem (e.g. utils.py in different dirs).
     source_by_stem: dict[str, list[str]] = {}
     for se in _source_entries.values():
         stem = Path(se.file_path).stem
@@ -216,13 +317,14 @@ def _build_static_test_map() -> str:
     mapped_count = 0
     for te in _test_entries.values():
         test_stem = Path(te.file_path).stem
-        # Strip test_ prefix or _test suffix
+        # Strip Python-style test_ prefix or _test suffix
         candidate = test_stem
         if candidate.startswith("test_"):
             candidate = candidate[5:]
         elif candidate.endswith("_test"):
             candidate = candidate[:-5]
-        # JS/TS: strip .test or .spec from compound names
+        # Strip JS/TS-style .test or .spec suffix from compound names
+        # (e.g. "auth.service.test" -> "auth.service")
         candidate = re.sub(r"\.(test|spec)$", "", candidate)
 
         if candidate in source_by_stem:
@@ -232,7 +334,9 @@ def _build_static_test_map() -> str:
                 _source_to_test_map.setdefault(src, []).append(te.file_path)
             mapped_count += 1
 
-    # Find unmapped source files
+    # Unmapped sources are the primary output of Phase 3 - these are files
+    # that have no test file following naming conventions and are candidates
+    # for gap detection in Phase 5.
     all_source_paths = {se.file_path for se in _source_entries.values()}
     mapped_sources = set(_source_to_test_map.keys())
     unmapped = sorted(all_source_paths - mapped_sources)
@@ -254,10 +358,12 @@ def _build_static_test_map() -> str:
 
 
 def _get_coverage_summary() -> str:
-    """Return per-file coverage stats as markdown.
+    """Return per-file coverage stats as a markdown table.
 
     Returns:
-        Markdown table of file coverages.
+        Markdown table with file path, line rate, branch rate, and line
+        counts. Returns "No coverage data ingested." if _file_coverages
+        is empty.
     """
     if not _file_coverages:
         return "No coverage data ingested."
@@ -268,6 +374,7 @@ def _get_coverage_summary() -> str:
         "|------|-----------|-------------|-------|",
     ]
     for fc in sorted(_file_coverages.values(), key=lambda x: x.file_path):
+        # Display "N/A" for branch rate when branch data is unavailable (-1.0)
         br = f"{fc.branch_rate:.0%}" if fc.branch_rate >= 0 else "N/A"
         lines.append(f"| `{fc.file_path}` | {fc.line_rate:.0%} | {br} | {fc.lines_covered}/{fc.lines_total} |")
 
@@ -275,13 +382,20 @@ def _get_coverage_summary() -> str:
 
 
 def _list_uncovered_files(threshold: float = 0.5) -> str:
-    """List files with line coverage below threshold.
+    """List files with line coverage below a given threshold.
+
+    Used to quickly identify the most undertested files. The default
+    threshold of 0.5 (50%) catches severely undertested code without
+    flooding the output with files that are merely below 80%.
 
     Args:
-        threshold: Line rate threshold (0.0-1.0). Files below this are listed.
+        threshold: Line rate threshold, 0.0-1.0. Files strictly below
+            this value are included in the output.
 
     Returns:
-        Markdown list of uncovered files.
+        Markdown list of files below the threshold, sorted by line rate
+        ascending (worst first). Returns a "no files" message if all
+        files meet the threshold.
     """
     below = [fc for fc in _file_coverages.values() if fc.line_rate < threshold]
     if not below:
@@ -299,15 +413,23 @@ def _list_weakly_covered_files(
 ) -> str:
     """List files with high line coverage but low branch coverage.
 
-    These are files that look well-tested by line count but have
-    poor branch/path coverage - a common false confidence indicator.
+    These are files that look well-tested by line count but have poor
+    branch/path coverage - a common false confidence indicator. A file
+    with 90% line coverage but 30% branch coverage likely has many
+    untested conditional paths (error handling, edge cases, etc.).
+
+    Only considers files where branch data is available (branch_rate >= 0).
 
     Args:
         line_threshold: Minimum line rate to consider "high line coverage".
+            Files below this are excluded (they have obvious coverage gaps
+            already and don't need the weak-coverage signal).
         branch_threshold: Maximum branch rate to consider "low branch coverage".
+            Files at or above this are excluded (their branch coverage is adequate).
 
     Returns:
-        Markdown list of weakly-covered files.
+        Markdown list of weakly-covered files sorted by branch rate ascending.
+        Returns a "no files" message if none match the criteria.
     """
     weak = [
         fc for fc in _file_coverages.values()
@@ -323,10 +445,16 @@ def _list_weakly_covered_files(
 
 
 def _clear_coverage_data() -> str:
-    """Reset all coverage state.
+    """Reset all coverage state: file coverages and test-to-source mappings.
+
+    Used when re-running the analysis from scratch (e.g. after re-generating
+    coverage reports or re-scanning the inventory).
 
     Returns:
         Confirmation string.
+
+    Side effects:
+        Clears _file_coverages, _test_to_source_map, and _source_to_test_map.
     """
     _file_coverages.clear()
     _test_to_source_map.clear()
@@ -342,8 +470,17 @@ def _clear_coverage_data() -> str:
 def register_tools(mcp: FastMCP) -> None:
     """Register coverage analyzer tools with the MCP server.
 
+    Follows the register_tools(mcp) pattern used by all tool modules.
+    Registers tools for both Phase 3 (static mapping) and Phase 4
+    (dynamic coverage analysis), plus a clear/reset tool.
+
     Args:
-        mcp: The FastMCP server instance.
+        mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers ingest_coverage_report, build_static_test_map,
+        get_coverage_summary, list_uncovered_files, list_weakly_covered_files,
+        and clear_coverage_data tools on the server.
     """
 
     @mcp.tool()

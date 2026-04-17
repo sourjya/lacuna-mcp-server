@@ -4,6 +4,19 @@ Defines the enums and Pydantic model that capture what the server knows
 about the target project: languages, test runners, CI system, scope, and
 audit mode. Populated by tools in tools/project_context.py.
 
+Architecture role: This is the first data collected in the audit pipeline.
+All subsequent phases (inventory, coverage, gap detection) depend on the
+project context to scope their analysis. The context acts as a filter -
+paths_included/paths_excluded control what gets scanned.
+
+Key design decisions:
+- Enums use str base class so values serialize as human-readable strings
+  in JSON output, not integer codes.
+- AuditMode defaults to REVIEW (read-only) as a safety measure - the
+  server must never write files unless explicitly upgraded to APPLY mode.
+- ci_system is Optional[CISystem] rather than defaulting to NONE because
+  None means "not yet detected" while NONE means "confirmed no CI exists".
+
 See also: docs/architecture/master-spec.md section 5.1
 """
 

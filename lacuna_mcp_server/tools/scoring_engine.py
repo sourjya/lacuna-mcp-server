@@ -3,12 +3,32 @@
 Applies a weighted priority formula to all findings to produce a
 priority_score (1.0-5.0) that determines remediation order.
 
-Formula: priority_score = w_risk*risk + w_usage*usage + w_complexity*complexity
-         + w_testability*testability + w_roi*roi
+Architecture role:
+    Sits between gap detection (Phase 5) and remediation planning (Phase 8).
+    Reads findings from gap_detector (cross-module dependency via deferred import),
+    computes a weighted score for each, and writes the result back onto the Finding
+    object's priority_score field. The remediation_planner then reads these scores
+    to build tiered plans.
 
-Weights are configurable and must sum to 1.0.
+Formula:
+    priority_score = w_risk * risk + w_usage * usage + w_complexity * complexity
+                   + w_testability * testability + w_roi * roi
+
+    Each dimension is an integer 1-5. Weights must sum to 1.0, so the output
+    range is 1.0-5.0 when all constraints are satisfied.
+
+Key design decisions:
+    - Weights are module-level mutable state rather than per-call parameters
+      because the LLM adjusts them once and then scores all findings. This avoids
+      passing weights through every tool call.
+    - The 1% tolerance on weight sum (abs(total - 1.0) > 0.01) accommodates
+      floating-point rounding without being so loose that bad inputs slip through.
+    - Tier thresholds (NOW >= 4.0, NEXT >= 2.5, LATER < 2.5) are defined here
+      for display and must stay in sync with remediation_planner.py.
 
 See also: docs/architecture/master-spec.md section 8
+See also: models/finding_models.py for the Finding model with dimension fields.
+See also: remediation_planner.py which consumes the scored findings.
 """
 
 from __future__ import annotations
@@ -19,6 +39,10 @@ from mcp.server.fastmcp import Context, FastMCP
 # Default weights - must sum to 1.0
 # ──────────────────────────────────────────────
 
+# Canonical default weights for the priority formula. Each key corresponds
+# to a scoring dimension on the Finding model. Values were chosen to
+# emphasize risk and ROI while giving moderate weight to usage patterns.
+# These are copied into _weights at module load and on reset.
 DEFAULT_WEIGHTS: dict[str, float] = {
     "risk": 0.30,
     "usage": 0.20,
@@ -27,6 +51,9 @@ DEFAULT_WEIGHTS: dict[str, float] = {
     "roi": 0.20,
 }
 
+# Mutable working copy of weights. The LLM can adjust these via
+# set_scoring_weights without affecting DEFAULT_WEIGHTS.
+# Invariant: values must sum to 1.0 (enforced by _set_scoring_weights).
 _weights: dict[str, float] = dict(DEFAULT_WEIGHTS)
 
 
@@ -36,7 +63,15 @@ _weights: dict[str, float] = dict(DEFAULT_WEIGHTS)
 
 
 def _reset_weights() -> None:
-    """Reset weights to defaults. Used by tests."""
+    """Reset weights to defaults.
+
+    Justification:
+        Needed by tests to restore deterministic state between test cases,
+        and by any future "clear all" operation.
+
+    Side effects:
+        Replaces all entries in module-level _weights with DEFAULT_WEIGHTS values.
+    """
     _weights.clear()
     _weights.update(DEFAULT_WEIGHTS)
 
@@ -44,8 +79,12 @@ def _reset_weights() -> None:
 def _get_scoring_weights() -> str:
     """Return current scoring weights as markdown.
 
+    Justification:
+        Allows the LLM and user to inspect weights before scoring,
+        so they can decide whether to adjust them for the target project.
+
     Returns:
-        Markdown-formatted weight table.
+        Markdown-formatted table of dimension weights and their sum.
     """
     lines = ["# Scoring Weights", ""]
     for dim, w in _weights.items():
@@ -61,19 +100,29 @@ def _set_scoring_weights(
     testability: float,
     roi: float,
 ) -> str:
-    """Set custom scoring weights. Must sum to ~1.0.
+    """Set custom scoring weights. Must sum to ~1.0 (within 0.01 tolerance).
+
+    Justification:
+        Different projects have different priorities. A security-critical
+        codebase should weight risk higher; a high-traffic service should
+        weight usage higher. This lets the auditor tune the formula.
 
     Args:
-        risk: Weight for risk dimension.
-        usage: Weight for usage dimension.
-        complexity: Weight for complexity dimension.
-        testability: Weight for testability dimension.
-        roi: Weight for ROI dimension.
+        risk: Weight for risk dimension (0.0-1.0).
+        usage: Weight for usage/frequency dimension (0.0-1.0).
+        complexity: Weight for code complexity dimension (0.0-1.0).
+        testability: Weight for ease-of-testing dimension (0.0-1.0).
+        roi: Weight for return-on-investment dimension (0.0-1.0).
 
     Returns:
-        Confirmation or error if weights don't sum to 1.0.
+        Confirmation string with the new sum, or an error message if
+        weights do not sum to 1.0 within tolerance.
+
+    Side effects:
+        Mutates module-level _weights dict on success.
     """
     total = risk + usage + complexity + testability + roi
+    # 1% tolerance for floating-point rounding (e.g., 0.30 + 0.20 + ... != exactly 1.0)
     if abs(total - 1.0) > 0.01:
         return f"Error: weights sum to {total:.2f}, must sum to 1.0."
 
@@ -88,17 +137,22 @@ def _set_scoring_weights(
 def _compute_score(risk: int, usage: int, complexity: int, testability: int, roi: int) -> float:
     """Compute priority score from dimension values and current weights.
 
-    Each dimension is 1-5. Result is 1.0-5.0 when weights sum to 1.0.
+    Each dimension is an integer 1-5. The result is a float in [1.0, 5.0]
+    when weights sum to 1.0 (guaranteed by _set_scoring_weights validation).
+
+    Justification:
+        Extracted as a pure function so it can be unit-tested independently
+        of the Finding model and gap_detector state.
 
     Args:
-        risk: Risk score 1-5.
-        usage: Usage/frequency score 1-5.
-        complexity: Code complexity score 1-5.
-        testability: Ease of testing score 1-5.
-        roi: Return on investment score 1-5.
+        risk: Risk score 1-5 (higher = more risky code).
+        usage: Usage/frequency score 1-5 (higher = more frequently executed).
+        complexity: Code complexity score 1-5 (higher = more complex).
+        testability: Ease of testing score 1-5 (higher = easier to test).
+        roi: Return on investment score 1-5 (higher = more value from testing).
 
     Returns:
-        Weighted priority score.
+        Weighted priority score as a float.
     """
     return (
         _weights["risk"] * risk
@@ -110,13 +164,26 @@ def _compute_score(risk: int, usage: int, complexity: int, testability: int, roi
 
 
 def _score_all_findings() -> str:
-    """Apply priority scoring to all findings.
+    """Apply priority scoring to all findings and return a sorted summary.
 
-    Updates priority_score on each Finding and returns a sorted summary.
+    Iterates over all findings in gap_detector._findings, computes
+    priority_score using the current weights, writes it back onto each
+    Finding object, then returns a sorted markdown summary with tier labels.
+
+    Justification:
+        Batch scoring ensures all findings are comparable under the same
+        weight configuration. Mutating Finding.priority_score in place
+        avoids duplicating finding data across modules.
 
     Returns:
-        Markdown-formatted list of findings sorted by priority (highest first).
+        Markdown-formatted list of findings sorted by priority (highest first),
+        each labeled with its tier (NOW/NEXT/LATER).
+
+    Side effects:
+        Mutates priority_score on every Finding in gap_detector._findings.
     """
+    # Deferred import to avoid circular dependency with gap_detector.
+    # gap_detector owns _findings; we read and mutate priority_score here.
     from lacuna_mcp_server.tools.gap_detector import _findings
 
     if not _findings:
@@ -129,6 +196,7 @@ def _score_all_findings() -> str:
 
     lines = [f"# Scored Findings ({len(sorted_findings)})", ""]
     for f in sorted_findings:
+        # Tier thresholds must stay in sync with remediation_planner.py
         tier = "NOW" if f.priority_score >= 4.0 else "NEXT" if f.priority_score >= 2.5 else "LATER"
         lines.append(f"- **{f.id}** [{tier}] {f.title} (score: {f.priority_score:.1f})")
 
@@ -143,8 +211,14 @@ def _score_all_findings() -> str:
 def register_tools(mcp: FastMCP) -> None:
     """Register scoring engine tools with the MCP server.
 
+    Exposes three tools: score all findings, get weights, set weights.
+    These are used in Phase 8 before remediation planning.
+
     Args:
-        mcp: The FastMCP server instance.
+        mcp: The FastMCP server instance to register tools on.
+
+    Side effects:
+        Registers 3 tool handlers on the provided MCP server.
     """
 
     @mcp.tool()
