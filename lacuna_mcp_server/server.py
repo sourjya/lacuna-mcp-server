@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server.tools import ci_auditor as ci_auditor_mod
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import deep_checks as deep_checks_mod
@@ -114,6 +115,12 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `analyze_performance_gaps` - Find code missing benchmarks
 - `analyze_fuzz_property_gaps` - Find parser/input code missing fuzz tests
 - `analyze_data_env_isolation` - Check test data/environment isolation
+
+## Phase 7: CI Audit
+
+- `audit_ci_config` - Analyze CI configuration for testing issues
+- `list_ci_findings` - List CI-specific findings
+- `get_ci_summary` - CI audit summary
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -143,6 +150,7 @@ TOOL_MODULES: list[ModuleType] = [
     gap_detector_mod,
     scoring_engine_mod,
     deep_checks_mod,
+    ci_auditor_mod,
 ]
 
 for module in TOOL_MODULES:

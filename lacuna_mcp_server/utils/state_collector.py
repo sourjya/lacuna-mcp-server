@@ -87,8 +87,10 @@ def _collect_deep_checks() -> dict[str, int]:
 
 
 def _collect_ci_findings() -> dict[str, int]:
-    """Collect Phase 7 state. Placeholder until spec-14."""
-    return {"count": 0}
+    """Collect Phase 7 state from ci_auditor module."""
+    from lacuna_mcp_server.tools.ci_auditor import _ci_findings
+
+    return {"count": len(_ci_findings)}
 
 
 def _collect_remediation() -> dict[str, int]:

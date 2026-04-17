@@ -34,7 +34,7 @@
 | spec-11-deep-flakiness | Complete | Flaky test detection |
 | spec-12-deep-perf-fuzz | Complete | Performance + fuzz/property gaps |
 | spec-13-deep-data-env | Complete | Data/environment isolation audit |
-| spec-14-ci-auditor | Not specced | CI config analysis |
+| spec-14-ci-auditor | Complete | CI config analysis |
 
 ## Milestone 5: Output & Remediation
 
