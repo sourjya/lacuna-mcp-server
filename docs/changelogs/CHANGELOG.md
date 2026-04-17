@@ -2,6 +2,12 @@
 
 ## 2026-04-17
 
+### spec-08-gap-detector (Complete)
+
+- **tools/gap_detector.py**: Auto-detection (unmapped sources, low coverage, weak branches), full CRUD on findings, list with filters. 8 MCP tools. Creates Finding objects with evidence and R-QPS tags
+- **utils/state_collector.py**: Updated _collect_findings to read from gap_detector
+- **Tests**: 18 unit tests, all passing
+
 ### spec-07-finding-models (Complete)
 
 - **models/finding_models.py**: GapType (6), FindingCategory (9), Confidence (3) enums + Evidence, RQPSTags, Finding models with Field descriptions

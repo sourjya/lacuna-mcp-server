@@ -21,6 +21,7 @@ from mcp.server.fastmcp import FastMCP
 
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
+from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
@@ -87,6 +88,16 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `list_uncovered_files` - Files below a coverage threshold
 - `list_weakly_covered_files` - High line coverage but low branch coverage
 - `clear_coverage_data` - Reset coverage data
+
+## Phase 5: Gap Detection
+
+- `detect_gaps` - Auto-detect testing gaps from inventory and coverage
+- `add_finding` - Manually add a finding
+- `get_finding` - Get finding details
+- `update_finding` - Update finding fields
+- `delete_finding` - Delete a finding
+- `list_findings` - List findings with filters
+- `clear_findings` - Reset all findings
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -113,6 +124,7 @@ TOOL_MODULES: list[ModuleType] = [
     data_model_types_mod,
     test_inventory_mod,
     coverage_analyzer_mod,
+    gap_detector_mod,
 ]
 
 for module in TOOL_MODULES:
