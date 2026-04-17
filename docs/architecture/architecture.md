@@ -1,0 +1,333 @@
+# Lacuna MCP Server - Architecture
+
+> How the system works, how data flows, and how the pieces fit together.
+
+## System Overview
+
+Lacuna is an MCP (Model Context Protocol) server that an LLM agent connects to via stdio. The agent calls tools to walk through an 8-phase audit of a codebase's test quality. All processing is local - no data leaves the machine.
+
+```mermaid
+graph LR
+    User([Developer]) --> Client[AI Client<br/>Kiro / Cline / Claude]
+    Client -->|stdio JSON-RPC| Server[Lacuna MCP Server<br/>FastMCP]
+    Server -->|reads| Repo[(Target<br/>Repository)]
+    Server -->|writes| Output[(.lacuna/<br/>Reports)]
+```
+
+## Package Structure
+
+```mermaid
+graph TD
+    subgraph server.py
+        MCP[FastMCP Instance]
+        REG[Tool Registration Loop]
+        VAL[Instruction Validator]
+    end
+
+    subgraph models/
+        PM[project_models.py<br/>Language, TestRunner, CISystem,<br/>AuditMode, ProjectContext]
+        IM[inventory_models.py<br/>TestLevel, TestSize, TestEntry,<br/>SourceEntry, InventorySummary]
+        FM[finding_models.py<br/>GapType, FindingCategory, Confidence,<br/>Evidence, RQPSTags, Finding]
+    end
+
+    subgraph tools/
+        AP[audit_plan.py]
+        PC[project_context.py]
+        SO[step_orchestrator.py]
+        DM[data_model_types.py]
+        TI[test_inventory.py]
+        CA[coverage_analyzer.py]
+        GD[gap_detector.py]
+        SE[scoring_engine.py]
+        DC[deep_checks.py]
+        CI[ci_auditor.py]
+        RP[remediation_planner.py]
+    end
+
+    subgraph utils/
+        FU[file_utils.py]
+        SC[state_collector.py]
+        CE[comprehensive_exporter.py]
+    end
+
+    subgraph validation/
+        IV[instruction_validator.py]
+    end
+
+    REG --> tools/
+    SO --> SC
+    SC -.->|lazy import| tools/
+    CE --> FU
+```
+
+## 8-Phase Audit Workflow
+
+The LLM walks through these phases sequentially. Each phase has dedicated tools, and the step orchestrator auto-detects completion from actual data.
+
+```mermaid
+graph TD
+    P1[Phase 1<br/>Project Context<br/>& Scope Lock] --> P2[Phase 2<br/>Test & Source<br/>Inventory]
+    P2 --> P3[Phase 3<br/>Static Test-to-Code<br/>Mapping]
+    P3 --> P4[Phase 4<br/>Dynamic Coverage<br/>Analysis]
+    P4 --> P5[Phase 5<br/>Gap Detection<br/>& Classification]
+    P5 --> P6[Phase 6<br/>Targeted<br/>Deep Checks]
+    P6 --> P7[Phase 7<br/>CI Orchestration<br/>Audit]
+    P7 --> P8[Phase 8<br/>Scoring, Remediation<br/>& Output]
+
+    style P1 fill:#4a9eff,color:#fff
+    style P2 fill:#4a9eff,color:#fff
+    style P3 fill:#6cb4ee,color:#fff
+    style P4 fill:#6cb4ee,color:#fff
+    style P5 fill:#f5a623,color:#fff
+    style P6 fill:#f5a623,color:#fff
+    style P7 fill:#f5a623,color:#fff
+    style P8 fill:#7ed321,color:#fff
+```
+
+| Phase | Module | Tools | What Happens |
+|-------|--------|-------|-------------|
+| 1 | project_context.py | 5 | Detect languages, test runners, CI. Lock scope. |
+| 2 | test_inventory.py | 7 | Scan and classify all source/test files. |
+| 3 | coverage_analyzer.py | 2 | Map tests to source files via naming conventions. |
+| 4 | coverage_analyzer.py | 4 | Parse coverage reports (Cobertura XML, LCOV). |
+| 5 | gap_detector.py | 8 | Classify gaps using R-QPS framework. |
+| 6 | deep_checks.py | 5 | Mutation, flakiness, perf, fuzz, isolation analysis. |
+| 7 | ci_auditor.py | 3 | Audit CI config for testing anti-patterns. |
+| 8 | scoring_engine.py + remediation_planner.py + exporter | 8 | Score, plan, export. |
+
+## Data Flow
+
+This diagram shows how data moves through the system during a full audit.
+
+```mermaid
+flowchart TD
+    subgraph "Phase 1: Context"
+        REPO[Target Repository] -->|file presence| DETECT[detect_project_stack]
+        DETECT -->|user confirms| CTX[(ProjectContext<br/>languages, runners, CI)]
+    end
+
+    subgraph "Phase 2: Inventory"
+        REPO -->|rglob scan| SCAN[run_inventory_scan]
+        SCAN --> TESTS[(TestEntry dict<br/>T-001, T-002, ...)]
+        SCAN --> SOURCES[(SourceEntry dict<br/>S-001, S-002, ...)]
+        SCAN --> SUMMARY[(InventorySummary<br/>roots, CI files, artifacts)]
+    end
+
+    subgraph "Phase 3-4: Coverage"
+        COV_FILE[coverage.xml<br/>coverage.lcov] -->|parse| INGEST[ingest_coverage_report]
+        INGEST --> FCOV[(FileCoverage dict<br/>per-file line/branch rates)]
+        TESTS --> MAP[build_static_test_map]
+        SOURCES --> MAP
+        MAP --> T2S[(test_to_source_map)]
+        MAP --> S2T[(source_to_test_map)]
+    end
+
+    subgraph "Phase 5: Gap Detection"
+        SOURCES --> GAPS[detect_gaps]
+        S2T --> GAPS
+        FCOV --> GAPS
+        GAPS --> FINDINGS[(Findings dict<br/>TG-001, TG-002, ...)]
+    end
+
+    subgraph "Phase 6-7: Deep Checks & CI"
+        FCOV --> DEEP[deep_checks analyzers]
+        TESTS --> DEEP
+        SOURCES --> DEEP
+        DEEP --> DC_FINDINGS[(Deep Check Findings<br/>DC-001, DC-002, ...)]
+        REPO --> CI_AUDIT[audit_ci_config]
+        CI_AUDIT --> CI_FINDINGS[(CI Findings<br/>CI-001, CI-002, ...)]
+    end
+
+    subgraph "Phase 8: Output"
+        FINDINGS --> SCORE[score_all_findings]
+        SCORE --> PLAN[generate_remediation_plan]
+        PLAN --> EXPORT[export_audit_report]
+        EXPORT --> JSON[(.lacuna/audit_report.json)]
+        EXPORT --> MD[(.lacuna/audit_report.md)]
+    end
+```
+
+## State Management
+
+All state is in-memory, held in module-level dicts. No database, no file persistence during the session. Export to `.lacuna/` on demand.
+
+```mermaid
+graph LR
+    subgraph "Module-Level Global State"
+        A[project_context.py<br/>_project_context]
+        B[test_inventory.py<br/>_test_entries<br/>_source_entries<br/>_inventory_summary]
+        C[coverage_analyzer.py<br/>_file_coverages<br/>_test_to_source_map<br/>_source_to_test_map]
+        D[gap_detector.py<br/>_findings]
+        E[deep_checks.py<br/>_deep_check_findings]
+        F[ci_auditor.py<br/>_ci_findings]
+        G[scoring_engine.py<br/>_weights]
+        H[remediation_planner.py<br/>_assumptions]
+        I[step_orchestrator.py<br/>_current_phase<br/>_phase_completion]
+    end
+
+    SC[state_collector.py] -.->|lazy reads| A
+    SC -.->|lazy reads| B
+    SC -.->|lazy reads| C
+    SC -.->|lazy reads| D
+    SC -.->|lazy reads| E
+    SC -.->|lazy reads| F
+    SC -.->|lazy reads| H
+
+    I -->|calls| SC
+```
+
+The state_collector uses lazy imports (deferred `from module import var`) to avoid circular dependencies. It reads state without modifying it.
+
+## Tool Registration Pattern
+
+Every tool module follows the same pattern. server.py loops through `TOOL_MODULES` and calls `register_tools(mcp)` on each.
+
+```mermaid
+sequenceDiagram
+    participant S as server.py
+    participant M as tool_module.py
+    participant F as FastMCP
+
+    S->>M: import module
+    S->>M: module.register_tools(mcp)
+    M->>F: @mcp.tool() decorators
+    F-->>F: Store tool handlers
+
+    Note over S: Repeat for all 12 modules
+
+    S->>F: _validate_server()
+    F-->>S: Check all tools in SERVER_INSTRUCTIONS
+```
+
+## Phase Completion Auto-Detection
+
+The step orchestrator doesn't require manual "mark complete" calls. It infers progress by checking what data exists.
+
+```mermaid
+graph TD
+    SO[step_orchestrator<br/>_detect_completion] --> SC[state_collector<br/>get_state_summary]
+
+    SC --> P1{ProjectContext<br/>has description?<br/>has languages?}
+    SC --> P2{test_entries > 0?<br/>source_entries > 0?}
+    SC --> P3{test_to_source_map > 0?}
+    SC --> P4{file_coverages > 0?}
+    SC --> P5{findings > 0?}
+    SC --> P6{deep_check_findings > 0?}
+    SC --> P7{ci_findings > 0?}
+    SC --> P8{scored findings > 0?}
+
+    P1 -->|50% each| C1[Phase 1: 0-100%]
+    P2 -->|50% each| C2[Phase 2: 0-100%]
+    P3 --> C3[Phase 3: 0 or 100%]
+    P4 --> C4[Phase 4: 0 or 100%]
+    P5 --> C5[Phase 5: 0 or 100%]
+    P6 --> C6[Phase 6: 0 or 100%]
+    P7 --> C7[Phase 7: 0 or 100%]
+    P8 --> C8[Phase 8: 0 or 100%]
+```
+
+## Scoring Formula
+
+Findings are scored using a weighted formula that produces a 1.0-5.0 priority score.
+
+```
+priority_score = 0.30 x risk
+               + 0.20 x usage
+               + 0.15 x complexity
+               + 0.15 x testability
+               + 0.20 x roi
+```
+
+```mermaid
+graph LR
+    subgraph "Dimensions (1-5 each)"
+        R[Risk<br/>0.30]
+        U[Usage<br/>0.20]
+        C[Complexity<br/>0.15]
+        T[Testability<br/>0.15]
+        I[ROI<br/>0.20]
+    end
+
+    R --> SCORE((Priority<br/>Score<br/>1.0-5.0))
+    U --> SCORE
+    C --> SCORE
+    T --> SCORE
+    I --> SCORE
+
+    SCORE --> NOW[NOW >= 4.0<br/>Fix this sprint]
+    SCORE --> NEXT[NEXT >= 2.5<br/>Schedule next sprint]
+    SCORE --> LATER[LATER < 2.5<br/>Backlog]
+
+    style NOW fill:#d0021b,color:#fff
+    style NEXT fill:#f5a623,color:#fff
+    style LATER fill:#7ed321,color:#fff
+```
+
+## R-QPS Gap Classification
+
+Every finding is tagged across four dimensions. There is no STRIDE equivalent for testing - R-QPS is a composite methodology designed for this project.
+
+```mermaid
+graph TD
+    subgraph "R - Risk (ISTQB)"
+        R1[1: Cosmetic]
+        R2[2: Internal tooling]
+        R3[3: User-facing features]
+        R4[4: Auth, payments, APIs]
+        R5[5: Security, compliance, PII]
+    end
+
+    subgraph "Q - Quadrant (Agile)"
+        Q1[Q1: Tech-facing, supports dev<br/>Unit, component tests]
+        Q2[Q2: Biz-facing, supports dev<br/>Functional, API tests]
+        Q3[Q3: Biz-facing, critiques product<br/>Exploratory, UAT]
+        Q4[Q4: Tech-facing, critiques product<br/>Performance, security tests]
+    end
+
+    subgraph "P - Pyramid"
+        PU[Unit - many, fast]
+        PI[Integration - moderate]
+        PE[E2E - few, expensive]
+    end
+
+    subgraph "S - Size (Google)"
+        SS[Small: no I/O, < 1s]
+        SM[Medium: localhost, < 30s]
+        SL[Large: external, minutes]
+    end
+```
+
+## Output Format
+
+Reports are exported to `.lacuna/` with timestamps for cross-run diffing.
+
+```
+.lacuna/
+  audit_report_20260417_143000.json    # Full report with metadata
+  audit_report_20260417_143000.md      # Human-readable markdown
+  findings_20260417_143000.json        # Findings-only for CI diffing
+```
+
+The JSON report structure:
+
+```json
+{
+  "run_metadata": {
+    "timestamp": "2026-04-17T14:30:00Z",
+    "total_findings": 12
+  },
+  "findings": [
+    {
+      "id": "TG-001",
+      "category": "unit",
+      "gap_type": "missing",
+      "title": "No test for auth.py",
+      "priority_score": 4.2,
+      "confidence": "high",
+      "evidence": { "files": ["src/auth.py"] },
+      "rqps": { "risk": 5, "quadrant": "Q1", "pyramid_level": "unit", "size": "small" }
+    }
+  ],
+  "assumptions": ["Coverage reports are from main branch"]
+}
+```

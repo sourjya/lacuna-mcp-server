@@ -2,6 +2,10 @@
 
 ## 2026-04-17
 
+### Architecture Documentation
+
+- **docs/architecture/architecture.md**: Comprehensive architecture doc with 10 Mermaid diagrams covering system overview, package structure, 8-phase workflow, data flow, state management, tool registration pattern, phase completion auto-detection, scoring formula, R-QPS classification, and output format
+
 ### Commenting Standards Pass (Complete)
 
 - Applied detailed commenting standards to all 19 source files
