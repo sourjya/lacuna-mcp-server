@@ -8,8 +8,6 @@ detect_project_stack. Tests call the underlying functions directly
 
 from pathlib import Path
 
-import pytest
-
 from lacuna_mcp_server.models.project_models import AuditMode, CISystem, Language, TestRunner
 from lacuna_mcp_server.tools.project_context import (
     _clear_project_context,
@@ -24,17 +22,6 @@ from lacuna_mcp_server.tools.project_context import (
 # Fixtures
 # ──────────────────────────────────────────────
 
-
-@pytest.fixture(autouse=True)
-def _reset_context():
-    """Reset global project context before each test.
-
-    Ensures test isolation - no state leaks between tests.
-    Uses the clear function to reset to defaults.
-    """
-    _clear_project_context()
-    yield
-    _clear_project_context()
 
 
 # ──────────────────────────────────────────────

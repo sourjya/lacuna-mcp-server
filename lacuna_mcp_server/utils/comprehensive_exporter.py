@@ -117,9 +117,9 @@ def _export_audit_report(base_path: str) -> str:
         "",
     ]
     for f in sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True):
-        # Tier thresholds: >= 4.0 is NOW (fix immediately), >= 2.5 is NEXT
-        # (fix soon), below is LATER. See also: tools/scoring_engine.py.
-        tier = "NOW" if f.priority_score >= 4.0 else "NEXT" if f.priority_score >= 2.5 else "LATER"
+        from lacuna_mcp_server.tools.scoring_engine import classify_tier
+
+        tier = classify_tier(f.priority_score)
         md_lines.append(f"### {f.id}: {f.title} [{tier}]")
         md_lines.append(f"- **Category**: {f.category.value}")
         md_lines.append(f"- **Gap Type**: {f.gap_type.value}")

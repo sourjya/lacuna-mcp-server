@@ -5,7 +5,6 @@ phase advancement, and progress reporting. Tests call underscore-prefixed
 functions directly for isolation.
 """
 
-import pytest
 
 from lacuna_mcp_server.tools.step_orchestrator import (
     PHASES,
@@ -14,20 +13,12 @@ from lacuna_mcp_server.tools.step_orchestrator import (
     _get_audit_progress,
     _get_current_phase_status,
     _get_phase_guidance,
-    _reset_orchestrator,
 )
 
 # ──────────────────────────────────────────────
 # Fixtures
 # ──────────────────────────────────────────────
 
-
-@pytest.fixture(autouse=True)
-def _reset():
-    """Reset orchestrator state before each test."""
-    _reset_orchestrator()
-    yield
-    _reset_orchestrator()
 
 
 # ──────────────────────────────────────────────

@@ -5,8 +5,6 @@ Covers CI config analysis, CI-specific findings, and CI summary.
 
 from pathlib import Path
 
-import pytest
-
 from lacuna_mcp_server.tools.ci_auditor import (
     _audit_ci_config,
     _ci_findings,
@@ -14,14 +12,6 @@ from lacuna_mcp_server.tools.ci_auditor import (
     _get_ci_summary,
     _list_ci_findings,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_ci_findings()
-    yield
-    _clear_ci_findings()
-
 
 GH_ACTIONS_YAML = """\
 name: CI

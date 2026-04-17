@@ -2,6 +2,16 @@
 
 ## 2026-04-17
 
+### Code Review Refactors (Phase 1 + F-01)
+
+- **F-03**: Centralized tier thresholds - `TIER_NOW_THRESHOLD`, `TIER_NEXT_THRESHOLD`, `classify_tier()` in scoring_engine.py. Replaced 8 inline magic numbers across 3 files
+- **F-07**: Moved flaky regex to module-level `_FLAKY_PATTERNS` constant in deep_checks.py
+- **F-09**: Moved `FileCoverage` dataclass from tools/coverage_analyzer.py to models/coverage_models.py
+- **F-05/F-10**: Added `_clear_all_state()` and shared autouse fixture in tests/conftest.py. Removed individual `_reset` fixtures from 12 test files
+- **F-01**: Extracted `SequentialIdGenerator` class in utils/id_generator.py. Replaced 5 copy-pasted ID generators across gap_detector, deep_checks, ci_auditor, test_inventory
+- **Deferred**: F-02 (FindingStore) and F-04 (shared test skeleton) deferred to separate PRs
+- **Code review**: Full review document at docs/architecture/code-review-2026-04-17.md
+
 ### v0.1.1 Post-Release Polish
 
 - **README.md**: Comprehensive rewrite - intro, quick start, how it works with Mermaid diagram, gap types table, R-QPS methodology, scoring formula, three modes, output format, coverage support, full 58-tool list

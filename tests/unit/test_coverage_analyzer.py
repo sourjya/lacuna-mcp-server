@@ -29,13 +29,6 @@ from lacuna_mcp_server.tools.coverage_analyzer import (
 # ──────────────────────────────────────────────
 
 
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_coverage_data()
-    yield
-    _clear_coverage_data()
-
-
 COBERTURA_XML = dedent("""\
     <?xml version="1.0" ?>
     <coverage version="5.5" timestamp="1234" lines-valid="100" lines-covered="85"

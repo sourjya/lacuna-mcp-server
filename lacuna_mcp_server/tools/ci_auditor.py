@@ -44,6 +44,7 @@ from lacuna_mcp_server.models.finding_models import (
     GapType,
     RQPSTags,
 )
+from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -54,28 +55,9 @@ from lacuna_mcp_server.models.finding_models import (
 # Keys are CI-prefixed IDs (e.g. "CI-001"). Values are Finding instances.
 _ci_findings: dict[str, Finding] = {}
 
-# Auto-incrementing counter for CI finding IDs. Reset to 1 when findings are
-# cleared. Must stay in sync with _ci_findings - never decrement on delete.
-_next_ci_id: int = 1
-
-
-def _gen_ci_id() -> str:
-    """Generate the next sequential CI finding ID (e.g. "CI-001").
-
-    This exists as a separate function rather than inline because the ID
-    format (zero-padded 3-digit) is used consistently and the global counter
-    mutation is easier to reason about in one place.
-
-    Returns:
-        A string like "CI-001", "CI-002", etc.
-
-    Side effects:
-        Increments the module-level _next_ci_id counter.
-    """
-    global _next_ci_id
-    fid = f"CI-{_next_ci_id:03d}"
-    _next_ci_id += 1
-    return fid
+# Auto-incrementing ID generator for CI finding IDs. Reset when findings are
+# cleared. Uses SequentialIdGenerator for consistency with other tool modules.
+_id_gen = SequentialIdGenerator("CI")
 
 
 def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: list[str] | None = None) -> None:
@@ -96,7 +78,7 @@ def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: lis
     Side effects:
         Adds a new Finding to the _ci_findings dict.
     """
-    fid = _gen_ci_id()
+    fid = _id_gen.next()
     _ci_findings[fid] = Finding(
         id=fid,
         category=FindingCategory.CI,
@@ -214,18 +196,17 @@ def _get_ci_summary() -> str:
 def _clear_ci_findings() -> str:
     """Reset all CI findings and the ID counter.
 
-    Used when re-running the CI audit from scratch. Resets _next_ci_id
-    to 1 so IDs start fresh.
+    Used when re-running the CI audit from scratch. Resets the ID generator
+    so IDs start fresh.
 
     Returns:
         Confirmation string.
 
     Side effects:
-        Clears _ci_findings dict and resets _next_ci_id to 1.
+        Clears _ci_findings dict and resets _id_gen.
     """
-    global _next_ci_id
     _ci_findings.clear()
-    _next_ci_id = 1
+    _id_gen.reset()
     return "CI findings cleared."
 
 

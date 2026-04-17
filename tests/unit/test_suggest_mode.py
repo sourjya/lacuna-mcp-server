@@ -5,27 +5,15 @@ and CI snippets without writing any files. Suggest mode is the middle
 ground between review (read-only) and apply (writes files).
 """
 
-import pytest
 
-from lacuna_mcp_server.tools.gap_detector import _add_finding, _clear_findings, _findings
-from lacuna_mcp_server.tools.project_context import _clear_project_context, _set_project_context
-from lacuna_mcp_server.tools.scoring_engine import _reset_weights, _score_all_findings
+from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
+from lacuna_mcp_server.tools.project_context import _set_project_context
+from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 from lacuna_mcp_server.tools.suggest_mode import (
     _suggest_ci_improvements,
     _suggest_fixture_design,
     _suggest_test_skeleton,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_findings()
-    _clear_project_context()
-    _reset_weights()
-    yield
-    _clear_findings()
-    _clear_project_context()
-    _reset_weights()
 
 
 def _seed() -> str:

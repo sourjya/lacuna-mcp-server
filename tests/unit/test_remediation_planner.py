@@ -4,9 +4,8 @@ Covers remediation plan generation, test templates, PR checklist,
 and assumptions management.
 """
 
-import pytest
 
-from lacuna_mcp_server.tools.gap_detector import _add_finding, _clear_findings, _findings
+from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
 from lacuna_mcp_server.tools.remediation_planner import (
     _add_assumption,
     _assumptions,
@@ -16,18 +15,7 @@ from lacuna_mcp_server.tools.remediation_planner import (
     _generate_test_templates,
     _list_assumptions,
 )
-from lacuna_mcp_server.tools.scoring_engine import _reset_weights, _score_all_findings
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_findings()
-    _clear_remediation()
-    _reset_weights()
-    yield
-    _clear_findings()
-    _clear_remediation()
-    _reset_weights()
+from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 
 
 def _seed_scored_findings() -> None:
