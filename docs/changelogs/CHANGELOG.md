@@ -2,6 +2,15 @@
 
 ## 2026-04-17
 
+### v0.1.1 Post-Release Polish
+
+- **README.md**: Comprehensive rewrite - intro, quick start, how it works with Mermaid diagram, gap types table, R-QPS methodology, scoring formula, three modes, output format, coverage support, full 58-tool list
+- **execute_full_audit**: New MCP tool for CI pipelines - runs phases 1-2-3-5-8 non-interactively, returns full audit summary
+- **Integration tests**: 11 tests via FastMCP.call_tool covering tool registration, CRUD, scoring, and full mini workflow
+- **.gitignore**: Added .lacuna/, *:Zone.Identifier; removed tracked Zone.Identifier file
+- **Instruction validator**: Confirmed 58/58 tools documented, zero drift
+- **Tests**: 296 total (282 unit + 11 integration + 3 execute_full_audit)
+
 ### spec-20-diff-between-runs (Complete)
 
 - **tools/diff_between_runs.py**: Load previous findings JSON, title-based comparison, delta report (new/resolved/persisting with score changes). 2 MCP tools

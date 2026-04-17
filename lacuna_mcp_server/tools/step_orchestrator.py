@@ -454,6 +454,79 @@ def _get_audit_progress() -> str:
     return "\n".join(lines)
 
 
+def _execute_full_audit(directory: str = ".") -> str:
+    """Run all audit phases end-to-end for CI integration.
+
+    Executes a non-interactive audit: detects project stack, scans
+    inventory, runs gap detection, scores findings, and returns a
+    summary. Designed for CI pipelines where interactive phase-by-phase
+    guidance is not needed.
+
+    Justification: The interactive workflow requires an LLM to call tools
+    in sequence. For CI, we need a single entry point that runs everything
+    and produces a report.
+
+    Args:
+        directory: Root directory of the project to audit.
+
+    Returns:
+        Markdown summary of the full audit.
+
+    Side effects: Populates all module-level state (context, inventory,
+    findings, scores). Does not export to .lacuna/ - call export_audit_report
+    separately if needed.
+    """
+    from lacuna_mcp_server.tools.coverage_analyzer import _build_static_test_map
+    from lacuna_mcp_server.tools.gap_detector import _detect_gaps, _findings
+    from lacuna_mcp_server.tools.project_context import _detect_project_stack, _set_project_context
+    from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
+    from lacuna_mcp_server.tools.test_inventory import _run_inventory_scan
+
+    lines = ["# Full Audit Report", ""]
+
+    # Phase 1: Detect and set project context
+    detection = _detect_project_stack(directory)
+    lines.append("## Phase 1: Project Context")
+    lines.append(detection)
+    lines.append("")
+
+    # Auto-set context from detection (best effort)
+    _set_project_context(description=f"Auto-audit of {directory}", repo_root=directory)
+
+    # Phase 2: Inventory scan
+    scan_result = _run_inventory_scan(directory)
+    lines.append("## Phase 2: Inventory")
+    lines.append(scan_result)
+    lines.append("")
+
+    # Phase 3: Static mapping
+    map_result = _build_static_test_map()
+    lines.append("## Phase 3: Test-to-Code Mapping")
+    lines.append(map_result)
+    lines.append("")
+
+    # Phase 5: Gap detection
+    gap_result = _detect_gaps()
+    lines.append("## Phase 5: Gap Detection")
+    lines.append(gap_result)
+    lines.append("")
+
+    # Phase 8: Scoring
+    if _findings:
+        score_result = _score_all_findings()
+        lines.append("## Phase 8: Scoring")
+        lines.append(score_result)
+    else:
+        lines.append("## Phase 8: Scoring")
+        lines.append("No findings to score.")
+
+    lines.append("")
+    lines.append("---")
+    lines.append(f"Audit complete. {len(_findings)} finding(s).")
+
+    return "\n".join(lines)
+
+
 # ──────────────────────────────────────────────
 # MCP tool registration
 # ──────────────────────────────────────────────
@@ -516,3 +589,14 @@ def register_tools(mcp: FastMCP) -> None:
         Use this as the audit "home screen" to see overall progress.
         """
         return _get_audit_progress()
+
+    @mcp.tool()
+    async def execute_full_audit(ctx: Context, directory: str = ".") -> str:
+        """Run all audit phases end-to-end in a single call.
+
+        Designed for CI pipelines. Detects project stack, scans inventory,
+        maps tests to code, detects gaps, and scores findings. Returns a
+        complete audit summary. For interactive use, prefer the phase-by-phase
+        workflow with get_test_gap_audit_plan instead.
+        """
+        return _execute_full_audit(directory=directory)

@@ -77,6 +77,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `advance_phase` - Move to the next audit phase
 - `follow_audit_plan` - Get guidance for current or specific phase
 - `get_audit_progress` - Visual progress report of all 8 phases
+- `execute_full_audit` - Run all phases end-to-end (for CI pipelines)
 
 ## Data Model Lookups
 
