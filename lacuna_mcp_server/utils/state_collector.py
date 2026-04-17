@@ -66,8 +66,10 @@ def _collect_inventory() -> dict[str, int]:
 
 
 def _collect_coverage() -> dict[str, int]:
-    """Collect Phase 3-4 state. Placeholder until spec-06."""
-    return {"mapping_count": 0, "coverage_files": 0}
+    """Collect Phase 3-4 state from coverage_analyzer module."""
+    from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages, _test_to_source_map
+
+    return {"mapping_count": len(_test_to_source_map), "coverage_files": len(_file_coverages)}
 
 
 def _collect_findings() -> dict[str, int]:
