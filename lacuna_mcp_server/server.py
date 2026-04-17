@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.validation.instruction_validator import (
     validate_instructions_against_tools,
 )
@@ -43,6 +44,14 @@ Lacuna: "a gap or missing piece" - finds what's missing in your test suite.
 ## Usage
 
 Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase tools.
+
+## Phase 1: Project Context
+
+- `set_project_context` - Set project description, languages, test runners, CI, scope
+- `get_project_context` - View current project context
+- `detect_project_stack` - Auto-detect languages, test runners, CI from repo files
+- `validate_project_context_completeness` - Check required fields before Phase 2
+- `clear_project_context` - Reset project context to defaults
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -64,7 +73,7 @@ mcp: FastMCP = FastMCP(
 # Each tool module exports register_tools(mcp). Add modules here as they
 # are built in subsequent specs. Order doesn't matter for registration.
 TOOL_MODULES: list[ModuleType] = [
-    # spec-02: project_context
+    project_context_mod,
     # spec-03: step_orchestrator
     # spec-04: data_model_types
 ]
