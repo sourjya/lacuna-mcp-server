@@ -43,6 +43,9 @@ graph TD
         DC[deep_checks.py]
         CI[ci_auditor.py]
         RP[remediation_planner.py]
+        SM[suggest_mode.py]
+        AM[apply_mode.py]
+        DR[diff_between_runs.py]
     end
 
     subgraph utils/
@@ -50,6 +53,8 @@ graph TD
         SC[state_collector.py]
         CE[comprehensive_exporter.py]
         IG[id_generator.py]
+        FS[finding_store.py]
+        TS[test_skeleton.py]
     end
 
     subgraph validation/
@@ -159,9 +164,9 @@ graph LR
         A[project_context.py<br/>_project_context]
         B[test_inventory.py<br/>_test_entries<br/>_source_entries<br/>_inventory_summary]
         C[coverage_analyzer.py<br/>_file_coverages<br/>_test_to_source_map<br/>_source_to_test_map]
-        D[gap_detector.py<br/>_findings]
-        E[deep_checks.py<br/>_deep_check_findings]
-        F[ci_auditor.py<br/>_ci_findings]
+        D[gap_detector.py<br/>FindingStore TG-]
+        E[deep_checks.py<br/>FindingStore DC-]
+        F[ci_auditor.py<br/>FindingStore CI-]
         G[scoring_engine.py<br/>_weights]
         H[remediation_planner.py<br/>_assumptions]
         I[step_orchestrator.py<br/>_current_phase<br/>_phase_completion]
@@ -179,6 +184,8 @@ graph LR
 ```
 
 The state_collector uses lazy imports (deferred `from module import var`) to avoid circular dependencies. It reads state without modifying it.
+
+Three modules (gap_detector, deep_checks, ci_auditor) use the shared `FindingStore` class from `utils/finding_store.py`, which encapsulates the dict, ID generation, and CRUD operations. Each module instantiates its own store with a unique prefix (TG-, DC-, CI-).
 
 ## Tool Registration Pattern
 
