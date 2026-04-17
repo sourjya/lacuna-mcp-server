@@ -11,6 +11,7 @@ from enum import Enum
 
 from mcp.server.fastmcp import Context, FastMCP
 
+from lacuna_mcp_server.models.finding_models import Confidence, FindingCategory, GapType
 from lacuna_mcp_server.models.inventory_models import TestLevel, TestSize
 from lacuna_mcp_server.models.project_models import (
     AuditMode,
@@ -31,6 +32,9 @@ _MODEL_REGISTRY: dict[str, type[Enum]] = {
     "AuditMode": AuditMode,
     "TestLevel": TestLevel,
     "TestSize": TestSize,
+    "GapType": GapType,
+    "FindingCategory": FindingCategory,
+    "Confidence": Confidence,
 }
 
 

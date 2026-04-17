@@ -2,6 +2,12 @@
 
 ## 2026-04-17
 
+### spec-07-finding-models (Complete)
+
+- **models/finding_models.py**: GapType (6), FindingCategory (9), Confidence (3) enums + Evidence, RQPSTags, Finding models with Field descriptions
+- **tools/data_model_types.py**: Added GapType, FindingCategory, Confidence to registry
+- **Tests**: 16 unit tests, all passing
+
 ### spec-06-coverage-analyzer (Complete)
 
 - **tools/coverage_analyzer.py**: Cobertura XML parser (xml.etree), LCOV parser, format auto-detection from content, static test-to-code mapping via naming conventions, query tools (summary table, uncovered files, weakly-covered files), clear. 6 MCP tools. FileCoverage dataclass for per-file coverage data

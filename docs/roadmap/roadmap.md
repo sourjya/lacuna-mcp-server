@@ -22,7 +22,7 @@
 
 | Spec | Status | Description |
 |------|--------|-------------|
-| spec-07-finding-models | Not specced | Finding, GapType, Evidence, RQPSTags models |
+| spec-07-finding-models | Complete | Finding, GapType, Evidence, RQPSTags models |
 | spec-08-gap-detector | Not specced | R-QPS classification, CRUD findings |
 | spec-09-scoring-engine | Not specced | Priority formula, weights, modifiers |
 
