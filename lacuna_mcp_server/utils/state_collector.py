@@ -1,0 +1,88 @@
+"""Aggregate state from all tool modules for progress detection.
+
+Used by the step orchestrator to auto-detect phase completion without
+requiring explicit "mark complete" calls. Each phase's data source is
+checked via lazy imports to avoid circular dependencies and to handle
+modules that don't exist yet (future specs).
+
+See also: tools/step_orchestrator.py for phase completion logic.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def get_state_summary() -> dict[str, Any]:
+    """Collect counts and flags from all tool modules.
+
+    Returns a dict with keys for each phase's data source. Modules not
+    yet implemented return zero counts so the orchestrator can check
+    them without errors.
+
+    Returns:
+        Dict with keys: project_context, inventory, coverage, findings,
+        deep_checks, ci_findings, remediation. Each value is a dict of
+        counts/flags relevant to that phase.
+    """
+    return {
+        "project_context": _collect_project_context(),
+        "inventory": _collect_inventory(),
+        "coverage": _collect_coverage(),
+        "findings": _collect_findings(),
+        "deep_checks": _collect_deep_checks(),
+        "ci_findings": _collect_ci_findings(),
+        "remediation": _collect_remediation(),
+    }
+
+
+def _collect_project_context() -> dict[str, Any]:
+    """Collect Phase 1 state from project_context module.
+
+    Checks whether description and languages are set, which are the
+    minimum fields for Phase 1 completion.
+    """
+    from lacuna_mcp_server.tools.project_context import _project_context
+
+    return {
+        "has_description": bool(_project_context.description),
+        "language_count": len(_project_context.languages),
+        "runner_count": len(_project_context.test_runners),
+        "has_ci": _project_context.ci_system is not None,
+    }
+
+
+# ──────────────────────────────────────────────
+# Placeholder collectors for future specs
+# Return zero counts until the modules are built.
+# ──────────────────────────────────────────────
+
+
+def _collect_inventory() -> dict[str, int]:
+    """Collect Phase 2 state. Placeholder until spec-05."""
+    return {"source_count": 0, "test_count": 0}
+
+
+def _collect_coverage() -> dict[str, int]:
+    """Collect Phase 3-4 state. Placeholder until spec-06."""
+    return {"mapping_count": 0, "coverage_files": 0}
+
+
+def _collect_findings() -> dict[str, int]:
+    """Collect Phase 5 state. Placeholder until spec-08."""
+    return {"count": 0}
+
+
+def _collect_deep_checks() -> dict[str, int]:
+    """Collect Phase 6 state. Placeholder until spec-10 through spec-13."""
+    return {"count": 0}
+
+
+def _collect_ci_findings() -> dict[str, int]:
+    """Collect Phase 7 state. Placeholder until spec-14."""
+    return {"count": 0}
+
+
+def _collect_remediation() -> dict[str, int]:
+    """Collect Phase 8 state. Placeholder until spec-15."""
+    return {"count": 0}

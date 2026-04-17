@@ -2,6 +2,13 @@
 
 ## 2026-04-17
 
+### spec-03-step-orchestrator (Complete)
+
+- **utils/state_collector.py**: `get_state_summary()` aggregates state from all tool modules with lazy imports, placeholder collectors for future phases
+- **tools/step_orchestrator.py**: PHASES dict (8 phases), actionable guidance per phase (objective, steps, tools, outputs), completion auto-detection from state, phase advancement with cap at 8, visual progress report with status icons. 4 MCP tools: get_current_phase_status, advance_phase, follow_audit_plan, get_audit_progress
+- **server.py**: Wired step_orchestrator module, updated SERVER_INSTRUCTIONS with workflow navigation tools
+- **Tests**: 26 unit tests (5 state_collector, 21 step_orchestrator), all passing
+
 ### spec-02-project-context (Complete)
 
 - **models/project_models.py**: Language (11), TestRunner (9), CISystem (7), AuditMode (3) enums + ProjectContext Pydantic model with Field descriptions

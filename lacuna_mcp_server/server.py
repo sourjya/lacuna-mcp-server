@@ -20,6 +20,7 @@ from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
 from lacuna_mcp_server.tools import project_context as project_context_mod
+from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.validation.instruction_validator import (
     validate_instructions_against_tools,
 )
@@ -52,6 +53,13 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `detect_project_stack` - Auto-detect languages, test runners, CI from repo files
 - `validate_project_context_completeness` - Check required fields before Phase 2
 - `clear_project_context` - Reset project context to defaults
+
+## Workflow Navigation
+
+- `get_current_phase_status` - See current phase and completion percentages
+- `advance_phase` - Move to the next audit phase
+- `follow_audit_plan` - Get guidance for current or specific phase
+- `get_audit_progress` - Visual progress report of all 8 phases
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -74,7 +82,7 @@ mcp: FastMCP = FastMCP(
 # are built in subsequent specs. Order doesn't matter for registration.
 TOOL_MODULES: list[ModuleType] = [
     project_context_mod,
-    # spec-03: step_orchestrator
+    step_orchestrator_mod,
     # spec-04: data_model_types
 ]
 
