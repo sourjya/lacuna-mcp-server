@@ -28,6 +28,7 @@ graph TD
         PM[project_models.py<br/>Language, TestRunner, CISystem,<br/>AuditMode, ProjectContext]
         IM[inventory_models.py<br/>TestLevel, TestSize, TestEntry,<br/>SourceEntry, InventorySummary]
         FM[finding_models.py<br/>GapType, FindingCategory, Confidence,<br/>Evidence, RQPSTags, Finding]
+        CM[coverage_models.py<br/>FileCoverage]
     end
 
     subgraph tools/
@@ -48,6 +49,7 @@ graph TD
         FU[file_utils.py]
         SC[state_collector.py]
         CE[comprehensive_exporter.py]
+        IG[id_generator.py]
     end
 
     subgraph validation/
@@ -228,7 +230,7 @@ graph TD
 
 ## Scoring Formula
 
-Findings are scored using a weighted formula that produces a 1.0-5.0 priority score.
+Findings are scored using a weighted formula that produces a 1.0-5.0 priority score. Tier thresholds are centralized as `TIER_NOW_THRESHOLD` and `TIER_NEXT_THRESHOLD` in `scoring_engine.py` - the single source of truth used by scoring, remediation, and export.
 
 ```
 priority_score = 0.30 x risk

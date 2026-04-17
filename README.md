@@ -156,7 +156,7 @@ Use `compare_runs` to diff findings between audit runs - see what's new, what's 
 
 Format is auto-detected from file content, not extension.
 
-## 57 Tools
+## 58 Tools
 
 <details>
 <summary>Full tool list</summary>
@@ -165,7 +165,7 @@ Format is auto-detected from file content, not extension.
 
 **Project Context**: `set_project_context`, `get_project_context`, `detect_project_stack`, `validate_project_context_completeness`, `clear_project_context`
 
-**Workflow**: `get_current_phase_status`, `advance_phase`, `follow_audit_plan`, `get_audit_progress`
+**Workflow**: `get_current_phase_status`, `advance_phase`, `follow_audit_plan`, `get_audit_progress`, `execute_full_audit`
 
 **Data Models**: `list_data_models`, `get_data_model_types`
 
@@ -199,7 +199,7 @@ Format is auto-detected from file content, not extension.
 # Install dev dependencies
 uv sync
 
-# Run tests (293 tests)
+# Run tests (296 tests)
 uv run pytest -v
 
 # Lint
