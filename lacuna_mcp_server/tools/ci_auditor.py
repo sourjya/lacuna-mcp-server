@@ -36,15 +36,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import Context, FastMCP
 
-from lacuna_mcp_server.models.finding_models import (
-    Confidence,
-    Evidence,
-    Finding,
-    FindingCategory,
-    GapType,
-    RQPSTags,
-)
-from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
+from lacuna_mcp_server.utils.finding_store import FindingStore
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -52,12 +44,12 @@ from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
 # CI findings are stored separately from the main findings in gap_detector.py
 # to avoid ID namespace collisions and keep Phase 7 independently resettable.
-# Keys are CI-prefixed IDs (e.g. "CI-001"). Values are Finding instances.
-_ci_findings: dict[str, Finding] = {}
+# Uses FindingStore to encapsulate dict storage and ID generation.
+_store = FindingStore("CI")
 
-# Auto-incrementing ID generator for CI finding IDs. Reset when findings are
-# cleared. Uses SequentialIdGenerator for consistency with other tool modules.
-_id_gen = SequentialIdGenerator("CI")
+# Alias so existing code that reads _ci_findings (list_ci_findings, get_ci_summary,
+# audit_ci_config) continues to work without changes.
+_ci_findings = _store.findings
 
 
 def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: list[str] | None = None) -> None:
@@ -78,17 +70,14 @@ def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: lis
     Side effects:
         Adds a new Finding to the _ci_findings dict.
     """
-    fid = _id_gen.next()
-    _ci_findings[fid] = Finding(
-        id=fid,
-        category=FindingCategory.CI,
+    _store.add(
+        category="ci",
         title=title,
         summary=summary,
-        gap_type=GapType.MISCONFIGURED,
+        gap_type="misconfigured",
         risk=risk,
-        confidence=Confidence.MEDIUM,
-        evidence=Evidence(files=evidence_files or []),
-        rqps=RQPSTags(risk=risk),
+        confidence="medium",
+        evidence_files=evidence_files,
     )
 
 
@@ -205,8 +194,7 @@ def _clear_ci_findings() -> str:
     Side effects:
         Clears _ci_findings dict and resets _id_gen.
     """
-    _ci_findings.clear()
-    _id_gen.reset()
+    _store.clear()
     return "CI findings cleared."
 
 

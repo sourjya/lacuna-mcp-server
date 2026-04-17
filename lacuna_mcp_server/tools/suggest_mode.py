@@ -55,55 +55,33 @@ def _suggest_test_skeleton(finding_id: str) -> str:
     if not f:
         return f"Error: finding {finding_id} not found."
 
-    # Determine source file and derive test name
     source = f.evidence.files[0] if f.evidence.files else "unknown_module"
     stem = Path(source).stem
     lang = _project_context.languages[0].value if _project_context.languages else "Python"
 
-    lines = [f"# Suggested Test Skeleton for {f.id}: {f.title}", ""]
+    from lacuna_mcp_server.utils.test_skeleton import generate_test_skeleton
 
+    code = generate_test_skeleton(
+        source_path=source,
+        language=lang,
+        gap_type=f.gap_type.value,
+        recommended_action=f.recommended_action,
+        include_edge_cases=(f.gap_type.value == "weak"),
+    )
+
+    lines = [f"# Suggested Test Skeleton for {f.id}: {f.title}", ""]
     if lang in ("Python",):
         lines.append(f"**File**: `tests/test_{stem}.py`")
-        lines.append("")
-        lines.append("```python")
-        # Add import hint based on source path
-        module_path = source.replace("/", ".").replace(".py", "")
-        lines.append(f'"""Tests for {source} - addresses {f.gap_type.value} gap."""')
-        lines.append("")
-        lines.append(f"# import from {module_path}")
-        lines.append("")
-        lines.append("")
-        lines.append(f"def test_{stem}_basic():")
-        lines.append(f'    """Verify basic behavior of {stem}."""')
-        lines.append(f"    # TODO: {f.recommended_action or 'Implement test'}")
-        lines.append("    pass")
-        if f.gap_type.value == "weak":
-            lines.append("")
-            lines.append("")
-            lines.append(f"def test_{stem}_edge_cases():")
-            lines.append(f'    """Verify edge cases and error paths for {stem}."""')
-            lines.append("    # TODO: Add negative path tests, boundary conditions")
-            lines.append("    pass")
-        lines.append("```")
     elif lang in ("JavaScript", "TypeScript"):
         ext = "ts" if lang == "TypeScript" else "js"
         lines.append(f"**File**: `tests/{stem}.test.{ext}`")
-        lines.append("")
-        lines.append(f"```{ext.replace('ts', 'typescript').replace('js', 'javascript')}")
-        lines.append(f"describe('{stem}', () => {{")
-        lines.append("  it('should handle basic case', () => {")
-        lines.append(f"    // TODO: {f.recommended_action or 'Implement test'}")
-        lines.append("  });")
-        lines.append("});")
-        lines.append("```")
     else:
-        # Generic pseudocode fallback
         lines.append(f"**Language**: {lang}")
-        lines.append("")
-        lines.append("```")
-        lines.append(f"test_{stem}_basic:")
-        lines.append(f"  # TODO: {f.recommended_action or 'Implement test'}")
-        lines.append("```")
+    lines.append("")
+    lang_tag = {"Python": "python", "JavaScript": "javascript", "TypeScript": "typescript"}.get(lang, "")
+    lines.append(f"```{lang_tag}")
+    lines.append(code)
+    lines.append("```")
 
     return "\n".join(lines)
 
