@@ -6,23 +6,12 @@ Covers JSON and Markdown export to .lacuna/ directory.
 import json
 from pathlib import Path
 
-import pytest
-
-from lacuna_mcp_server.tools.gap_detector import _add_finding, _clear_findings
-from lacuna_mcp_server.tools.scoring_engine import _reset_weights, _score_all_findings
+from lacuna_mcp_server.tools.gap_detector import _add_finding
+from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 from lacuna_mcp_server.utils.comprehensive_exporter import (
     _export_audit_report,
     _export_findings_json,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_findings()
-    _reset_weights()
-    yield
-    _clear_findings()
-    _reset_weights()
 
 
 def _seed() -> None:

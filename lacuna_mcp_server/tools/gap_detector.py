@@ -47,6 +47,7 @@ from lacuna_mcp_server.models.finding_models import (
     GapType,
     RQPSTags,
 )
+from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -58,28 +59,7 @@ from lacuna_mcp_server.models.finding_models import (
 # Cleared via _clear_findings(). Separate from deep_checks._deep_check_findings.
 _findings: dict[str, Finding] = {}
 
-# Auto-incrementing counter for generating TG-xxx IDs.
-# Reset to 1 when _clear_findings() is called.
-_next_finding_id: int = 1
-
-
-def _gen_finding_id() -> str:
-    """Generate the next sequential finding ID.
-
-    Produces IDs in the format TG-001, TG-002, etc. The TG prefix (Testing Gap)
-    distinguishes these from deep_checks.py's DC-xxx IDs so both can coexist
-    in scoring and export without collision.
-
-    Returns:
-        A string ID like "TG-001".
-
-    Side effects:
-        Increments the module-level _next_finding_id counter.
-    """
-    global _next_finding_id
-    fid = f"TG-{_next_finding_id:03d}"
-    _next_finding_id += 1
-    return fid
+_id_gen = SequentialIdGenerator("TG")
 
 
 # ──────────────────────────────────────────────
@@ -121,7 +101,7 @@ def _add_finding(
     Side effects:
         Adds a new Finding to _findings and increments _next_finding_id.
     """
-    fid = _gen_finding_id()
+    fid = _id_gen.next()
     evidence = Evidence(files=evidence_files or [])
     _findings[fid] = Finding(
         id=fid,
@@ -270,9 +250,9 @@ def _clear_findings() -> str:
     Side effects:
         Clears _findings dict and resets _next_finding_id to 1.
     """
-    global _next_finding_id
+
     _findings.clear()
-    _next_finding_id = 1
+    _id_gen.reset()
     return "Findings cleared."
 
 

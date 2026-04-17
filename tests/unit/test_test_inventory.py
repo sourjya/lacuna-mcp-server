@@ -6,8 +6,6 @@ list_test_entries, list_source_entries, get_inventory_summary, clear_inventory.
 
 from pathlib import Path
 
-import pytest
-
 from lacuna_mcp_server.models.inventory_models import TestLevel
 from lacuna_mcp_server.tools.test_inventory import (
     _add_source_entry,
@@ -25,13 +23,6 @@ from lacuna_mcp_server.tools.test_inventory import (
 # Fixtures
 # ──────────────────────────────────────────────
 
-
-@pytest.fixture(autouse=True)
-def _reset():
-    """Reset inventory state before each test."""
-    _clear_inventory()
-    yield
-    _clear_inventory()
 
 
 def _make_python_project(tmp_path: Path) -> Path:

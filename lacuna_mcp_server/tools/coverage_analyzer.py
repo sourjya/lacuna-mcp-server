@@ -42,50 +42,11 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
 from pathlib import Path
 
 from mcp.server.fastmcp import Context, FastMCP
 
-# ──────────────────────────────────────────────
-# Data structures
-# ──────────────────────────────────────────────
-
-
-@dataclass
-class FileCoverage:
-    """Per-file coverage data extracted from coverage reports.
-
-    Represents the coverage metrics for a single source file as reported
-    by a coverage tool. One instance per <class> element in Cobertura XML
-    or per SF: record in LCOV.
-
-    Attributes:
-        file_path: Relative path to the source file as reported by the
-            coverage tool. May not match the project's actual file paths
-            exactly (depends on how the coverage tool was configured).
-        line_rate: Fraction of lines covered, 0.0-1.0. Comes directly
-            from the coverage report's line-rate attribute (Cobertura)
-            or is computed from LH/LF (LCOV).
-        branch_rate: Fraction of branches covered, 0.0-1.0. Set to -1.0
-            when branch data is not available (e.g. LCOV without BRDA
-            records). Callers must check for -1.0 before using this value.
-        lines_covered: Absolute count of lines with at least one hit.
-        lines_total: Absolute count of instrumented lines.
-        branches_covered: Absolute count of branches taken. Currently
-            only populated from Cobertura XML.
-        branches_total: Absolute count of instrumented branches. Currently
-            only populated from Cobertura XML.
-    """
-
-    file_path: str
-    line_rate: float
-    branch_rate: float = -1.0
-    lines_covered: int = 0
-    lines_total: int = 0
-    branches_covered: int = 0
-    branches_total: int = 0
-
+from lacuna_mcp_server.models.coverage_models import FileCoverage
 
 # ──────────────────────────────────────────────
 # Module-level state

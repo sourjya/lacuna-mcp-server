@@ -7,26 +7,12 @@ and generating delta reports showing new, resolved, and changed findings.
 import json
 from pathlib import Path
 
-import pytest
-
 from lacuna_mcp_server.tools.diff_between_runs import (
-    _clear_previous_findings,
     _compare_runs,
     _load_previous_findings,
 )
-from lacuna_mcp_server.tools.gap_detector import _add_finding, _clear_findings
-from lacuna_mcp_server.tools.scoring_engine import _reset_weights, _score_all_findings
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_findings()
-    _clear_previous_findings()
-    _reset_weights()
-    yield
-    _clear_findings()
-    _clear_previous_findings()
-    _reset_weights()
+from lacuna_mcp_server.tools.gap_detector import _add_finding
+from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 
 
 def _make_previous_run(tmp_path: Path) -> Path:

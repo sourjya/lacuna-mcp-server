@@ -70,10 +70,11 @@ def _generate_remediation_plan() -> str:
 
     sorted_f = sorted(_findings.values(), key=lambda f: f.priority_score, reverse=True)
 
-    # Tier thresholds must stay in sync with scoring_engine.py tier labels
-    now = [f for f in sorted_f if f.priority_score >= 4.0]
-    nxt = [f for f in sorted_f if 2.5 <= f.priority_score < 4.0]
-    later = [f for f in sorted_f if f.priority_score < 2.5]
+    from lacuna_mcp_server.tools.scoring_engine import TIER_NEXT_THRESHOLD, TIER_NOW_THRESHOLD
+
+    now = [f for f in sorted_f if f.priority_score >= TIER_NOW_THRESHOLD]
+    nxt = [f for f in sorted_f if TIER_NEXT_THRESHOLD <= f.priority_score < TIER_NOW_THRESHOLD]
+    later = [f for f in sorted_f if f.priority_score < TIER_NEXT_THRESHOLD]
 
     lines = ["# Remediation Plan", ""]
 
@@ -160,16 +161,14 @@ def _generate_pr_checklist() -> str:
     """
     # Deferred import - see _generate_remediation_plan for rationale
     from lacuna_mcp_server.tools.gap_detector import _findings
-
-    if not _findings:
-        return "# PR Checklist\n\nNo findings - checklist is empty."
+    from lacuna_mcp_server.tools.scoring_engine import TIER_NEXT_THRESHOLD
 
     sorted_f = sorted(_findings.values(), key=lambda f: f.priority_score, reverse=True)
 
     lines = ["# PR Checklist", "", "Before merging, verify:", ""]
     for f in sorted_f:
-        # Only include NOW and NEXT tier findings (>= 2.5 threshold)
-        if f.priority_score >= 2.5:
+        # Only include NOW and NEXT tier findings (>= TIER_NEXT_THRESHOLD)
+        if f.priority_score >= TIER_NEXT_THRESHOLD:
             lines.append(f"- [ ] {f.id}: {f.title}")
 
     if _assumptions:

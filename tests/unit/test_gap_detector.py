@@ -5,7 +5,6 @@ and listing with filters.
 """
 
 
-import pytest
 
 from lacuna_mcp_server.tools.gap_detector import (
     _add_finding,
@@ -17,14 +16,6 @@ from lacuna_mcp_server.tools.gap_detector import (
     _list_findings,
     _update_finding,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_findings()
-    yield
-    _clear_findings()
-
 
 # ──────────────────────────────────────────────
 # CRUD operations
@@ -168,8 +159,8 @@ class TestDetectGaps:
 
     def test_detects_low_coverage_files(self) -> None:
         """Files with low coverage should generate findings."""
+        from lacuna_mcp_server.models.coverage_models import FileCoverage
         from lacuna_mcp_server.tools.coverage_analyzer import (
-            FileCoverage,
             _clear_coverage_data,
             _file_coverages,
         )

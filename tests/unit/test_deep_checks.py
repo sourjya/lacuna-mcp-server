@@ -7,8 +7,6 @@ Each analyzer reads from inventory/coverage and creates findings.
 
 from pathlib import Path
 
-import pytest
-
 from lacuna_mcp_server.tools.deep_checks import (
     _analyze_data_env_isolation,
     _analyze_flakiness,
@@ -18,14 +16,6 @@ from lacuna_mcp_server.tools.deep_checks import (
     _clear_deep_checks,
     _deep_check_findings,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_deep_checks()
-    yield
-    _clear_deep_checks()
-
 
 # ──────────────────────────────────────────────
 # analyze_mutation_gaps
@@ -39,8 +29,8 @@ class TestMutationGaps:
 
     def test_flags_high_risk_code_without_mutation_testing(self) -> None:
         """High-risk source files should get mutation gap findings."""
+        from lacuna_mcp_server.models.coverage_models import FileCoverage
         from lacuna_mcp_server.tools.coverage_analyzer import (
-            FileCoverage,
             _clear_coverage_data,
             _file_coverages,
         )

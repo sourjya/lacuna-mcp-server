@@ -6,26 +6,13 @@ Apply mode requires audit_mode == APPLY and shows a plan before executing.
 
 from pathlib import Path
 
-import pytest
-
 from lacuna_mcp_server.tools.apply_mode import (
     _apply_test_skeleton,
     _get_apply_plan,
 )
-from lacuna_mcp_server.tools.gap_detector import _add_finding, _clear_findings, _findings
-from lacuna_mcp_server.tools.project_context import _clear_project_context, _set_project_context
-from lacuna_mcp_server.tools.scoring_engine import _reset_weights, _score_all_findings
-
-
-@pytest.fixture(autouse=True)
-def _reset():
-    _clear_findings()
-    _clear_project_context()
-    _reset_weights()
-    yield
-    _clear_findings()
-    _clear_project_context()
-    _reset_weights()
+from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
+from lacuna_mcp_server.tools.project_context import _set_project_context
+from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 
 
 def _seed_apply(tmp_path: Path) -> str:

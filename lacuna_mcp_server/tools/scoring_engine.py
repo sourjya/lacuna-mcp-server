@@ -56,6 +56,30 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 # Invariant: values must sum to 1.0 (enforced by _set_scoring_weights).
 _weights: dict[str, float] = dict(DEFAULT_WEIGHTS)
 
+# ──────────────────────────────────────────────
+# Tier thresholds - single source of truth
+# Used by scoring_engine, remediation_planner, comprehensive_exporter.
+# ──────────────────────────────────────────────
+
+TIER_NOW_THRESHOLD: float = 4.0
+TIER_NEXT_THRESHOLD: float = 2.5
+
+
+def classify_tier(score: float) -> str:
+    """Classify a priority score into NOW/NEXT/LATER tier.
+
+    Args:
+        score: Priority score (1.0-5.0).
+
+    Returns:
+        Tier label string.
+    """
+    if score >= TIER_NOW_THRESHOLD:
+        return "NOW"
+    if score >= TIER_NEXT_THRESHOLD:
+        return "NEXT"
+    return "LATER"
+
 
 # ──────────────────────────────────────────────
 # Core logic
@@ -197,7 +221,7 @@ def _score_all_findings() -> str:
     lines = [f"# Scored Findings ({len(sorted_findings)})", ""]
     for f in sorted_findings:
         # Tier thresholds must stay in sync with remediation_planner.py
-        tier = "NOW" if f.priority_score >= 4.0 else "NEXT" if f.priority_score >= 2.5 else "LATER"
+        tier = classify_tier(f.priority_score)
         lines.append(f"- **{f.id}** [{tier}] {f.title} (score: {f.priority_score:.1f})")
 
     return "\n".join(lines)

@@ -45,6 +45,7 @@ from lacuna_mcp_server.models.finding_models import (
     GapType,
     RQPSTags,
 )
+from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -55,9 +56,9 @@ from lacuna_mcp_server.models.finding_models import (
 # Cleared via _clear_deep_checks(). Both dicts feed into scoring_engine.
 _deep_check_findings: dict[str, Finding] = {}
 
-# Auto-incrementing counter for generating DC-xxx IDs.
-# Reset to 1 when _clear_deep_checks() is called.
-_next_dc_id: int = 1
+# Sequential ID generator for DC-xxx IDs.
+# Reset when _clear_deep_checks() is called.
+_id_gen = SequentialIdGenerator("DC")
 
 # Regex patterns for identifying high-value files that warrant deeper analysis.
 # These match against file paths (not contents) for speed.
@@ -82,25 +83,6 @@ _PERF_PATTERNS = re.compile(
     r"(handler|endpoint|route|api|worker|queue|batch|process|pipeline|stream)",
     re.IGNORECASE,
 )
-
-
-def _gen_dc_id() -> str:
-    """Generate the next sequential deep check finding ID.
-
-    Produces IDs in the format DC-001, DC-002, etc. The DC prefix distinguishes
-    these from gap_detector's TG-xxx IDs so both can coexist in scoring_engine
-    and export outputs without collision.
-
-    Returns:
-        A string ID like "DC-001".
-
-    Side effects:
-        Increments the module-level _next_dc_id counter.
-    """
-    global _next_dc_id
-    fid = f"DC-{_next_dc_id:03d}"
-    _next_dc_id += 1
-    return fid
 
 
 def _add_dc_finding(
@@ -130,9 +112,9 @@ def _add_dc_finding(
         recommended_action: Suggested remediation step for the LLM/user.
 
     Side effects:
-        Adds a new Finding to _deep_check_findings and increments _next_dc_id.
+        Adds a new Finding to _deep_check_findings and increments the ID counter.
     """
-    fid = _gen_dc_id()
+    fid = _id_gen.next()
     _deep_check_findings[fid] = Finding(
         id=fid,
         category=FindingCategory(category),
@@ -378,11 +360,10 @@ def _clear_deep_checks() -> str:
         Confirmation string.
 
     Side effects:
-        Clears _deep_check_findings dict and resets _next_dc_id to 1.
+        Clears _deep_check_findings dict and resets the ID generator.
     """
-    global _next_dc_id
     _deep_check_findings.clear()
-    _next_dc_id = 1
+    _id_gen.reset()
     return "Deep check findings cleared."
 
 

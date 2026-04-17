@@ -50,6 +50,7 @@ from lacuna_mcp_server.models.inventory_models import (
     TestSize,
 )
 from lacuna_mcp_server.models.project_models import Language
+from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -67,10 +68,10 @@ _source_entries: dict[str, SourceEntry] = {}
 # _format_scan_summary call so it stays accurate after manual add/clear.
 _inventory_summary = InventorySummary()
 
-# Auto-incrementing counters for sequential ID generation.
-# Reset to 1 by _clear_inventory to keep IDs predictable in tests.
-_next_test_id: int = 1
-_next_source_id: int = 1
+# Sequential ID generators for test and source entries.
+# Reset by _clear_inventory to keep IDs predictable in tests.
+_test_id_gen = SequentialIdGenerator("T")
+_source_id_gen = SequentialIdGenerator("S")
 
 # ──────────────────────────────────────────────
 # Classification patterns
@@ -181,44 +182,6 @@ _SKIP_DIRS: set[str] = {
 # ──────────────────────────────────────────────
 # Helpers
 # ──────────────────────────────────────────────
-
-
-def _gen_test_id() -> str:
-    """Generate next sequential test entry ID (T-001, T-002, ...).
-
-    Justification:
-        Sequential IDs are more readable than UUIDs in audit reports
-        and LLM context windows, and the zero-padded format sorts naturally.
-
-    Returns:
-        A string ID in the format T-NNN.
-
-    Side effects:
-        Increments module-level _next_test_id counter.
-    """
-    global _next_test_id
-    tid = f"T-{_next_test_id:03d}"
-    _next_test_id += 1
-    return tid
-
-
-def _gen_source_id() -> str:
-    """Generate next sequential source entry ID (S-001, S-002, ...).
-
-    Justification:
-        Mirrors _gen_test_id for consistency. Source IDs use "S-" prefix
-        to distinguish from test IDs ("T-") at a glance.
-
-    Returns:
-        A string ID in the format S-NNN.
-
-    Side effects:
-        Increments module-level _next_source_id counter.
-    """
-    global _next_source_id
-    sid = f"S-{_next_source_id:03d}"
-    _next_source_id += 1
-    return sid
 
 
 def _is_test_file(rel_path: str) -> bool:
@@ -341,7 +304,7 @@ def _run_inventory_scan(directory: str = ".") -> str:
         if _is_test_file(rel):
             level = _detect_level(rel)
             size = _DEFAULT_SIZE.get(level, TestSize.SMALL)
-            tid = _gen_test_id()
+            tid = _test_id_gen.next()
             _test_entries[tid] = TestEntry(
                 id=tid,
                 file_path=rel,
@@ -354,7 +317,7 @@ def _run_inventory_scan(directory: str = ".") -> str:
             if len(parts) > 1:
                 test_roots.add(parts[0])
         else:
-            sid = _gen_source_id()
+            sid = _source_id_gen.next()
             try:
                 line_count = len(path.read_text(errors="ignore").splitlines())
             except OSError:
@@ -471,7 +434,7 @@ def _add_test_entry(
     Side effects:
         Adds entry to _test_entries dict and increments _next_test_id.
     """
-    tid = _gen_test_id()
+    tid = _test_id_gen.next()
     _test_entries[tid] = TestEntry(
         id=tid,
         file_path=file_path,
@@ -510,7 +473,7 @@ def _add_source_entry(
     Side effects:
         Adds entry to _source_entries dict and increments _next_source_id.
     """
-    sid = _gen_source_id()
+    sid = _source_id_gen.next()
     _source_entries[sid] = SourceEntry(
         id=sid,
         file_path=file_path,
@@ -605,12 +568,12 @@ def _clear_inventory() -> str:
         Clears _test_entries, _source_entries, resets _inventory_summary,
         and resets both ID counters to 1.
     """
-    global _next_test_id, _next_source_id, _inventory_summary
+    global _inventory_summary
     _test_entries.clear()
     _source_entries.clear()
     _inventory_summary = InventorySummary()
-    _next_test_id = 1
-    _next_source_id = 1
+    _test_id_gen.reset()
+    _source_id_gen.reset()
     return "Inventory cleared."
 
 
