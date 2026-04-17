@@ -17,29 +17,66 @@ Developer --> AI Agent --> Lacuna MCP Server --> Findings + Remediation Plan
 
 ## Quick Start
 
-### Install
+### Prerequisites
 
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) (includes `uvx`):
 ```bash
-# Clone and install with uv
-git clone https://github.com/sourjya/lacuna-mcp-server.git
-cd lacuna-mcp-server
-uv sync
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
 ### Connect to your AI agent
 
-Add to your MCP client config (e.g. `~/.kiro/settings/mcp.json` or Claude Desktop config):
+Add the following to your MCP client config. The server installs automatically from GitHub on first run - no cloning needed.
 
+**Kiro** (`~/.kiro/settings/mcp.json`):
 ```json
 {
   "mcpServers": {
     "lacuna": {
-      "command": "uv",
-      "args": ["--directory", "/path/to/lacuna-mcp-server", "run", "lacuna-mcp-server"]
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/sourjya/lacuna-mcp-server.git",
+        "lacuna-mcp-server"
+      ]
     }
   }
 }
 ```
+
+**Claude Desktop** (`claude_desktop_config.json`):
+```json
+{
+  "mcpServers": {
+    "lacuna": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/sourjya/lacuna-mcp-server.git",
+        "lacuna-mcp-server"
+      ]
+    }
+  }
+}
+```
+
+**Cline** (MCP settings):
+```json
+{
+  "mcpServers": {
+    "lacuna": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/sourjya/lacuna-mcp-server.git",
+        "lacuna-mcp-server"
+      ]
+    }
+  }
+}
+```
+
+> **Local development**: If you've cloned the repo, use `"command": "uv", "args": ["--directory", "/path/to/lacuna-mcp-server", "run", "lacuna-mcp-server"]` instead.
 
 ### Run an audit
 
