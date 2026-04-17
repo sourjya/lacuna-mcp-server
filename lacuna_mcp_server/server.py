@@ -29,6 +29,7 @@ from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import remediation_planner as remediation_planner_mod
 from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
+from lacuna_mcp_server.tools import suggest_mode as suggest_mode_mod
 from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
 from lacuna_mcp_server.utils import comprehensive_exporter as exporter_mod
 from lacuna_mcp_server.validation.instruction_validator import (
@@ -141,6 +142,12 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 
 - `export_audit_report` - Export JSON + Markdown report to .lacuna/
 - `export_findings_json` - Export findings-only JSON for CI diffing
+
+## Suggest Mode (no file writes)
+
+- `suggest_test_skeleton` - Draft a test skeleton for a finding
+- `suggest_fixture_design` - Draft fixture/setup code for a finding
+- `suggest_ci_improvements` - Draft CI config improvements with YAML snippets
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -174,6 +181,7 @@ TOOL_MODULES: list[ModuleType] = [
     remediation_planner_mod,
     exporter_mod,
     audit_plan_mod,
+    suggest_mode_mod,
 ]
 
 for module in TOOL_MODULES:

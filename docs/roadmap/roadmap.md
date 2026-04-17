@@ -48,7 +48,7 @@
 
 | Spec | Status | Description |
 |------|--------|-------------|
-| spec-18-suggest-mode | Not specced | Draft test skeletons, fixture designs |
+| spec-18-suggest-mode | Complete | Draft test skeletons, fixture designs |
 | spec-19-apply-mode | Not specced | Write fixes within authorised scope |
 | spec-20-diff-between-runs | Not specced | Run comparison, delta reporting |
 
