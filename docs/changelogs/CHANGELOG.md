@@ -2,6 +2,15 @@
 
 ## 2026-04-17
 
+### spec-01-server-skeleton (Complete)
+
+- **server.py**: FastMCP server with `TOOL_MODULES` registration loop, `SERVER_INSTRUCTIONS`, startup validation via `_validate_server()`, stdio transport entry point
+- **utils/file_utils.py**: `ensure_lacuna_dir()` creates `.lacuna/` output directory, `detect_code_in_directory()` glob-based code file detection with configurable patterns
+- **validation/instruction_validator.py**: `validate_instructions_against_tools()` catches drift between tool registry and instructions, `generate_tool_documentation()` auto-generates markdown from docstrings
+- **Tests**: 16 unit tests (10 file_utils, 6 instruction_validator), all passing
+- **Dev deps**: Added ruff, pytest, pytest-asyncio
+- **README.md**: Created for hatchling build
+
 ### Project Initialization
 
 - **Master spec**: Created comprehensive master spec (`docs/architecture/master-spec.md`) with 13 sections covering vision, design principles, architecture, 8-phase workflow, data models, 50+ MCP tools, R-QPS methodology, scoring formula, output contract, agent prompt design, external tool integration, and 20-spec roadmap
