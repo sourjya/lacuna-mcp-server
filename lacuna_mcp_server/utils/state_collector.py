@@ -59,8 +59,10 @@ def _collect_project_context() -> dict[str, Any]:
 
 
 def _collect_inventory() -> dict[str, int]:
-    """Collect Phase 2 state. Placeholder until spec-05."""
-    return {"source_count": 0, "test_count": 0}
+    """Collect Phase 2 state from test_inventory module."""
+    from lacuna_mcp_server.tools.test_inventory import _source_entries, _test_entries
+
+    return {"source_count": len(_source_entries), "test_count": len(_test_entries)}
 
 
 def _collect_coverage() -> dict[str, int]:

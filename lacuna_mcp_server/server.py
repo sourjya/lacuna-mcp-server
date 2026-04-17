@@ -22,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
+from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
 from lacuna_mcp_server.validation.instruction_validator import (
     validate_instructions_against_tools,
 )
@@ -66,6 +67,16 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 
 - `list_data_models` - List all models with enum types
 - `get_data_model_types` - Get valid enum values for a model
+
+## Phase 2: Test & Source Inventory
+
+- `run_inventory_scan` - Discover source files, test files, CI configs, coverage artifacts
+- `add_test_entry` - Manually add a test entry
+- `add_source_entry` - Manually add a source file entry
+- `list_test_entries` - List test entries, filter by level or size
+- `list_source_entries` - List source entries, filter by language
+- `get_inventory_summary` - Aggregate inventory statistics
+- `clear_inventory` - Reset inventory to empty
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -90,6 +101,7 @@ TOOL_MODULES: list[ModuleType] = [
     project_context_mod,
     step_orchestrator_mod,
     data_model_types_mod,
+    test_inventory_mod,
 ]
 
 for module in TOOL_MODULES:

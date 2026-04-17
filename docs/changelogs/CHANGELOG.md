@@ -2,6 +2,14 @@
 
 ## 2026-04-17
 
+### spec-05-test-inventory (Complete)
+
+- **models/inventory_models.py**: TestLevel (9), TestSize (3) enums + TestEntry, SourceEntry, InventorySummary models
+- **tools/test_inventory.py**: 7 MCP tools - run_inventory_scan with file classification (test level/size detection, CI/coverage discovery), add/list/get/clear. Scan uses regex patterns for test detection, directory-name heuristics for level classification
+- **tools/data_model_types.py**: Added TestLevel, TestSize to enum registry
+- **utils/state_collector.py**: Updated _collect_inventory to read live data from test_inventory module
+- **Tests**: 38 unit tests (16 models, 22 tools), all passing
+
 ### spec-04-data-model-types (Complete)
 
 - **tools/data_model_types.py**: Enum registry pattern, `list_data_models` and `get_data_model_types` MCP tools for LLM enum discovery
