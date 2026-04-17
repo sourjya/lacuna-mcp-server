@@ -40,7 +40,7 @@
 
 | Spec | Status | Description |
 |------|--------|-------------|
-| spec-15-remediation-planner | Not specced | Fix suggestions, templates, PR checklist |
+| spec-15-remediation-planner | Complete | Fix suggestions, templates, PR checklist |
 | spec-16-exporter | Not specced | JSON + Markdown export to .lacuna/ |
 | spec-17-audit-plan | Not specced | Master plan generation, full-audit execution |
 

@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-15-remediation-planner (Complete)
+
+- **tools/remediation_planner.py**: NOW/NEXT/LATER remediation plan, test templates for top findings, PR checklist, assumptions management. 5 MCP tools
+- **Tests**: 12 unit tests, all passing
+
 ### spec-14-ci-auditor (Complete)
 
 - **tools/ci_auditor.py**: CI config analysis checking for matrix strategy, artifact upload, fail-fast, coverage steps. 3 MCP tools. Keyword-based checks against CI YAML content
