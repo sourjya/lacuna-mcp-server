@@ -73,8 +73,10 @@ def _collect_coverage() -> dict[str, int]:
 
 
 def _collect_findings() -> dict[str, int]:
-    """Collect Phase 5 state. Placeholder until spec-08."""
-    return {"count": 0}
+    """Collect Phase 5 state from gap_detector module."""
+    from lacuna_mcp_server.tools.gap_detector import _findings
+
+    return {"count": len(_findings)}
 
 
 def _collect_deep_checks() -> dict[str, int]:
