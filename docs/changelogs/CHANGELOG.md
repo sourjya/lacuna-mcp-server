@@ -2,6 +2,13 @@
 
 ## 2026-04-17
 
+### spec-02-project-context (Complete)
+
+- **models/project_models.py**: Language (11), TestRunner (9), CISystem (7), AuditMode (3) enums + ProjectContext Pydantic model with Field descriptions
+- **tools/project_context.py**: 5 MCP tools (set/get/clear/validate/detect), file-presence stack detection heuristics, in-place state reset pattern
+- **server.py**: Wired project_context module, updated SERVER_INSTRUCTIONS with Phase 1 tools
+- **Tests**: 44 unit tests (22 models, 22 tools), all passing
+
 ### spec-01-server-skeleton (Complete)
 
 - **server.py**: FastMCP server with `TOOL_MODULES` registration loop, `SERVER_INSTRUCTIONS`, startup validation via `_validate_server()`, stdio transport entry point
