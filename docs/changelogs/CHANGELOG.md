@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-18-suggest-mode (Complete)
+
+- **tools/suggest_mode.py**: Draft test skeletons (language-aware: Python/JS/TS), fixture designs (framework-aware: pytest/jest), CI improvement YAML snippets. 3 MCP tools. All output is markdown - never writes files
+- **Tests**: 11 unit tests, all passing
+
 ### Architecture Documentation
 
 - **docs/architecture/architecture.md**: Comprehensive architecture doc with 10 Mermaid diagrams covering system overview, package structure, 8-phase workflow, data flow, state management, tool registration pattern, phase completion auto-detection, scoring formula, R-QPS classification, and output format
