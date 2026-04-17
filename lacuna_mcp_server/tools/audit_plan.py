@@ -1,0 +1,116 @@
+"""Master audit plan generation tool.
+
+Provides the entry point for the audit workflow - returns a comprehensive
+phased plan that guides the LLM through all 8 audit phases with specific
+tool calls for each step.
+
+See also: docs/architecture/master-spec.md section 6.1
+"""
+
+from __future__ import annotations
+
+from mcp.server.fastmcp import Context, FastMCP
+
+from lacuna_mcp_server.utils.file_utils import detect_code_in_directory
+
+
+def _get_test_gap_audit_plan(directory: str = ".") -> str:
+    """Generate the full phased audit plan.
+
+    Detects code in the target directory and returns a comprehensive
+    markdown plan covering all 8 phases with tool call sequences.
+
+    Args:
+        directory: Target directory to audit.
+
+    Returns:
+        Markdown-formatted audit plan.
+    """
+    has_code = detect_code_in_directory(directory)
+    code_note = f"Code detected in `{directory}`." if has_code else f"No code files found in `{directory}`."
+
+    return f"""# Lacuna Test Gap Audit Plan
+
+{code_note}
+
+## Getting Started
+
+1. Call `detect_project_stack` to auto-detect your project's languages, test runners, and CI
+2. Review the results and call `set_project_context` to confirm
+3. Call `validate_project_context_completeness` to verify readiness
+4. Follow the phases below in order, or call `follow_audit_plan` for step-by-step guidance
+
+---
+
+## Phase 1: Project Context & Scope Lock
+**Tools**: `detect_project_stack`, `set_project_context`, `get_project_context`, `validate_project_context_completeness`
+
+Set up the project scope: languages, test runners, CI system, paths to include/exclude.
+
+## Phase 2: Test & Source Inventory
+**Tools**: `run_inventory_scan`, `add_test_entry`, `add_source_entry`,
+`list_test_entries`, `list_source_entries`, `get_inventory_summary`
+
+Discover and classify all source files, test files, CI configs, and coverage artifacts.
+
+## Phase 3: Static Test-to-Code Mapping
+**Tools**: `build_static_test_map`
+
+Map test files to source files using naming conventions. Identify unmapped source code.
+
+## Phase 4: Dynamic Coverage Analysis
+**Tools**: `ingest_coverage_report`, `get_coverage_summary`, `list_uncovered_files`, `list_weakly_covered_files`
+
+Parse coverage reports (Cobertura XML, LCOV) and identify coverage gaps.
+
+## Phase 5: Gap Detection & Classification
+**Tools**: `detect_gaps`, `add_finding`, `list_findings`, `get_finding`, `update_finding`
+
+Apply R-QPS framework to classify all testing gaps with evidence and confidence levels.
+
+## Phase 6: Targeted Deep Checks
+**Tools**: `analyze_mutation_gaps`, `analyze_flakiness`, `analyze_performance_gaps`,
+`analyze_fuzz_property_gaps`, `analyze_data_env_isolation`
+
+Run expensive analysis where ROI justifies it: mutation, flakiness, performance, fuzz, isolation.
+
+## Phase 7: CI Orchestration Audit
+**Tools**: `audit_ci_config`, `list_ci_findings`, `get_ci_summary`
+
+Audit CI configuration for testing issues: matrix, artifacts, fail-fast, coverage.
+
+## Phase 8: Scoring, Remediation & Output
+**Tools**: `score_all_findings`, `generate_remediation_plan`,
+`generate_test_templates`, `generate_pr_checklist`, `export_audit_report`
+
+Score all findings, generate prioritized remediation plan, and export reports.
+
+---
+
+## Navigation Tools
+
+- `get_audit_progress` - See overall progress across all phases
+- `get_current_phase_status` - Current phase and completion percentages
+- `advance_phase` - Move to the next phase
+- `follow_audit_plan` - Get detailed guidance for any phase
+- `list_data_models` / `get_data_model_types` - Look up valid enum values
+"""
+
+
+# ──────────────────────────────────────────────
+# MCP tool registration
+# ──────────────────────────────────────────────
+
+
+def register_tools(mcp: FastMCP) -> None:
+    """Register audit plan tool."""
+
+    @mcp.tool()
+    async def get_test_gap_audit_plan(ctx: Context, directory: str = ".") -> str:
+        """Get the full phased audit plan for testing gap analysis.
+
+        This is the entry point for the audit. Returns a comprehensive plan
+        covering all 8 phases with specific tool calls for each step.
+        Detects code in the target directory automatically.
+        """
+        return _get_test_gap_audit_plan(directory=directory)

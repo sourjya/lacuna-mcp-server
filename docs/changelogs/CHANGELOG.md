@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-17-audit-plan (Complete)
+
+- **tools/audit_plan.py**: Master plan generation with code detection, full 8-phase plan with tool sequences, getting started guide. 1 MCP tool
+- **Tests**: 6 unit tests, all passing
+
 ### spec-16-exporter (Complete)
 
 - **utils/comprehensive_exporter.py**: JSON + Markdown export to .lacuna/ with timestamps, findings-only JSON for CI diffing. 2 MCP tools

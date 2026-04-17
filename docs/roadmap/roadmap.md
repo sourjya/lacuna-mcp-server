@@ -42,7 +42,7 @@
 |------|--------|-------------|
 | spec-15-remediation-planner | Complete | Fix suggestions, templates, PR checklist |
 | spec-16-exporter | Complete | JSON + Markdown export to .lacuna/ |
-| spec-17-audit-plan | Not specced | Master plan generation, full-audit execution |
+| spec-17-audit-plan | Complete | Master plan generation, full-audit execution |
 
 ## Milestone 6: Polish & Modes
 
