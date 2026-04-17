@@ -1,20 +1,38 @@
-"""Lacuna MCP Server implementation.
+"""Lacuna MCP Server - core server module.
 
-This module provides the core MCP server for testing gap analysis.
-It registers all tool modules and runs the server via stdio transport.
-Architecture mirrors threat-modeling-mcp-server: each tool module exports
-a register_tools(mcp) function that decorates handlers with @mcp.tool().
+Entry point for the MCP server that audits codebases for testing gaps.
+Creates the FastMCP instance, registers all tool modules via the
+register_tools(mcp) pattern, validates instructions against the tool
+registry, and runs the stdio transport.
+
+Architecture mirrors threat-modeling-mcp-server: each tool module in
+tools/ exports a register_tools(mcp) function. This module imports them
+all and wires them up at startup.
+
+See also: docs/architecture/master-spec.md for full system design.
 """
 
 import os
 import sys
+from types import ModuleType
 
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
-# Set up logging - stderr only, never stdout (stdout is JSON-RPC)
+from lacuna_mcp_server.validation.instruction_validator import (
+    validate_instructions_against_tools,
+)
+
+# ──────────────────────────────────────────────
+# Logging - stderr only, stdout is JSON-RPC
+# ──────────────────────────────────────────────
+
 logger.remove()
 logger.add(sys.stderr, level=os.getenv("FASTMCP_LOG_LEVEL", "WARNING"))
+
+# ──────────────────────────────────────────────
+# Server instructions - shown to the LLM
+# ──────────────────────────────────────────────
 
 SERVER_INSTRUCTIONS = """
 # Lacuna MCP Server
@@ -24,24 +42,68 @@ Lacuna: "a gap or missing piece" - finds what's missing in your test suite.
 
 ## Usage
 
-Use `get_audit_plan` to start a guided audit, or call individual phase tools.
+Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase tools.
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
 
-# Create MCP server instance
+# ──────────────────────────────────────────────
+# Server instance
+# ──────────────────────────────────────────────
+
 mcp: FastMCP = FastMCP(
     "lacuna-mcp-server",
     instructions=SERVER_INSTRUCTIONS,
     dependencies=SERVER_DEPENDENCIES,
 )
 
-# Tool modules will be imported and registered here as they are built.
-# Pattern: module.register_tools(mcp)
+# ──────────────────────────────────────────────
+# Tool module registration
+# ──────────────────────────────────────────────
+
+# Each tool module exports register_tools(mcp). Add modules here as they
+# are built in subsequent specs. Order doesn't matter for registration.
+TOOL_MODULES: list[ModuleType] = [
+    # spec-02: project_context
+    # spec-03: step_orchestrator
+    # spec-04: data_model_types
+]
+
+for module in TOOL_MODULES:
+    module.register_tools(mcp)  # type: ignore[attr-defined]
+
+# ──────────────────────────────────────────────
+# Startup validation
+# ──────────────────────────────────────────────
 
 
-def main():
-    """Run the Lacuna MCP server."""
+def _validate_server() -> None:
+    """Validate that all registered tools are documented in SERVER_INSTRUCTIONS.
+
+    Runs at import time so drift is caught immediately during development.
+    Logs warnings rather than raising - a missing doc shouldn't crash the server.
+    """
+    missing = validate_instructions_against_tools(SERVER_INSTRUCTIONS, mcp)
+    if missing:
+        logger.warning(
+            "Tools missing from SERVER_INSTRUCTIONS: {tools}",
+            tools=", ".join(missing),
+        )
+
+
+_validate_server()
+
+
+# ──────────────────────────────────────────────
+# Entry point
+# ──────────────────────────────────────────────
+
+
+def main() -> None:
+    """Run the Lacuna MCP server via stdio transport.
+
+    Called by the `lacuna-mcp-server` console script defined in pyproject.toml.
+    """
     logger.info("Starting Lacuna MCP Server")
     mcp.run(transport="stdio")
 
