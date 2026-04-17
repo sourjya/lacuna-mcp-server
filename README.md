@@ -213,6 +213,12 @@ uv run python run_server.py
 
 See [docs/architecture/architecture.md](docs/architecture/architecture.md) for detailed diagrams covering system overview, data flow, state management, and the R-QPS methodology.
 
+The codebase is organized as:
+- `models/` - 4 Pydantic model files (project, inventory, finding, coverage)
+- `tools/` - 14 tool modules following the `register_tools(mcp)` pattern
+- `utils/` - 6 shared utilities (file ops, state collection, export, ID generation, finding store, test skeleton)
+- `validation/` - instruction validator for tool/docs drift detection
+
 ## License
 
 MIT - see [COPYING](COPYING).
