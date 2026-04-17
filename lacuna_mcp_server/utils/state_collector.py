@@ -94,5 +94,8 @@ def _collect_ci_findings() -> dict[str, int]:
 
 
 def _collect_remediation() -> dict[str, int]:
-    """Collect Phase 8 state. Placeholder until spec-15."""
-    return {"count": 0}
+    """Collect Phase 8 state from remediation_planner module."""
+    from lacuna_mcp_server.tools.gap_detector import _findings
+
+    scored = sum(1 for f in _findings.values() if f.priority_score > 0)
+    return {"count": scored}

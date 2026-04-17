@@ -25,6 +25,7 @@ from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import deep_checks as deep_checks_mod
 from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
+from lacuna_mcp_server.tools import remediation_planner as remediation_planner_mod
 from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
@@ -121,6 +122,14 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `audit_ci_config` - Analyze CI configuration for testing issues
 - `list_ci_findings` - List CI-specific findings
 - `get_ci_summary` - CI audit summary
+
+## Phase 8: Remediation
+
+- `generate_remediation_plan` - Prioritized NOW/NEXT/LATER remediation plan
+- `generate_test_templates` - Test skeletons for top findings
+- `generate_pr_checklist` - PR checklist from findings
+- `add_assumption` - Document an audit assumption
+- `list_assumptions` - List all assumptions
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -151,6 +160,7 @@ TOOL_MODULES: list[ModuleType] = [
     scoring_engine_mod,
     deep_checks_mod,
     ci_auditor_mod,
+    remediation_planner_mod,
 ]
 
 for module in TOOL_MODULES:
