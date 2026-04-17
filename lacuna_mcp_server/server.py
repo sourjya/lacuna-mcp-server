@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server.tools import audit_plan as audit_plan_mod
 from lacuna_mcp_server.tools import ci_auditor as ci_auditor_mod
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
@@ -54,6 +55,10 @@ Lacuna: "a gap or missing piece" - finds what's missing in your test suite.
 ## Usage
 
 Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase tools.
+
+## Master Plan
+
+- `get_test_gap_audit_plan` - Full phased audit plan with tool sequences
 
 ## Phase 1: Project Context
 
@@ -168,6 +173,7 @@ TOOL_MODULES: list[ModuleType] = [
     ci_auditor_mod,
     remediation_planner_mod,
     exporter_mod,
+    audit_plan_mod,
 ]
 
 for module in TOOL_MODULES:
