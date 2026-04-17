@@ -25,6 +25,7 @@ from lacuna_mcp_server.tools import ci_auditor as ci_auditor_mod
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import deep_checks as deep_checks_mod
+from lacuna_mcp_server.tools import diff_between_runs as diff_runs_mod
 from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import remediation_planner as remediation_planner_mod
@@ -154,6 +155,11 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 
 - `get_apply_plan` - Preview what will be written before executing
 - `apply_test_skeleton` - Write a test skeleton file for a finding
+
+## Run Comparison
+
+- `load_previous_findings` - Load findings from a previous run for diffing
+- `compare_runs` - Delta report: new, resolved, and persisting findings
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -189,6 +195,7 @@ TOOL_MODULES: list[ModuleType] = [
     audit_plan_mod,
     suggest_mode_mod,
     apply_mode_mod,
+    diff_runs_mod,
 ]
 
 for module in TOOL_MODULES:
