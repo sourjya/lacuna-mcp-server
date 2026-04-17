@@ -24,11 +24,24 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) (includes 
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-### Connect to your AI agent
+### Install (pick one)
 
-Add the following to your MCP client config. The server installs automatically from GitHub on first run - no cloning needed.
+No cloning needed. The server installs automatically from GitHub on first run.
 
-**Kiro** (`~/.kiro/settings/mcp.json`):
+<details open>
+<summary><b>Kiro CLI (one command)</b></summary>
+
+```bash
+kiro-cli mcp add --name lacuna --command uvx \
+  --args "--from git+https://github.com/sourjya/lacuna-mcp-server.git lacuna-mcp-server"
+```
+</details>
+
+<details>
+<summary><b>Kiro IDE</b></summary>
+
+Open `~/.kiro/settings/mcp.json` (global) or `.kiro/settings/mcp.json` (workspace) and add:
+
 ```json
 {
   "mcpServers": {
@@ -44,7 +57,14 @@ Add the following to your MCP client config. The server installs automatically f
 }
 ```
 
-**Claude Desktop** (`claude_desktop_config.json`):
+Restart Kiro. The server loads automatically.
+</details>
+
+<details>
+<summary><b>Claude Desktop</b></summary>
+
+Add to `claude_desktop_config.json`:
+
 ```json
 {
   "mcpServers": {
@@ -59,8 +79,13 @@ Add the following to your MCP client config. The server installs automatically f
   }
 }
 ```
+</details>
 
-**Cline** (MCP settings):
+<details>
+<summary><b>Cline / Cursor / any MCP client</b></summary>
+
+Add to your MCP settings:
+
 ```json
 {
   "mcpServers": {
@@ -75,8 +100,29 @@ Add the following to your MCP client config. The server installs automatically f
   }
 }
 ```
+</details>
 
-> **Local development**: If you've cloned the repo, use `"command": "uv", "args": ["--directory", "/path/to/lacuna-mcp-server", "run", "lacuna-mcp-server"]` instead.
+<details>
+<summary><b>Local development (cloned repo)</b></summary>
+
+```bash
+git clone https://github.com/sourjya/lacuna-mcp-server.git
+cd lacuna-mcp-server
+uv sync
+```
+
+Then use this MCP config:
+```json
+{
+  "mcpServers": {
+    "lacuna": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/lacuna-mcp-server", "run", "lacuna-mcp-server"]
+    }
+  }
+}
+```
+</details>
 
 ### Run an audit
 
