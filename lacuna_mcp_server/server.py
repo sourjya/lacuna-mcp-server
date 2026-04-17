@@ -21,6 +21,7 @@ from mcp.server.fastmcp import FastMCP
 
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
+from lacuna_mcp_server.tools import deep_checks as deep_checks_mod
 from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
@@ -105,6 +106,14 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `score_all_findings` - Apply priority scoring formula to all findings
 - `get_scoring_weights` - View current scoring weights
 - `set_scoring_weights` - Set custom scoring weights (must sum to 1.0)
+
+## Phase 6: Deep Checks
+
+- `analyze_mutation_gaps` - Find high-value code needing mutation testing
+- `analyze_flakiness` - Detect flaky test indicators
+- `analyze_performance_gaps` - Find code missing benchmarks
+- `analyze_fuzz_property_gaps` - Find parser/input code missing fuzz tests
+- `analyze_data_env_isolation` - Check test data/environment isolation
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -133,6 +142,7 @@ TOOL_MODULES: list[ModuleType] = [
     coverage_analyzer_mod,
     gap_detector_mod,
     scoring_engine_mod,
+    deep_checks_mod,
 ]
 
 for module in TOOL_MODULES:

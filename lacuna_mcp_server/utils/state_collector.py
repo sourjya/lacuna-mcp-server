@@ -80,8 +80,10 @@ def _collect_findings() -> dict[str, int]:
 
 
 def _collect_deep_checks() -> dict[str, int]:
-    """Collect Phase 6 state. Placeholder until spec-10 through spec-13."""
-    return {"count": 0}
+    """Collect Phase 6 state from deep_checks module."""
+    from lacuna_mcp_server.tools.deep_checks import _deep_check_findings
+
+    return {"count": len(_deep_check_findings)}
 
 
 def _collect_ci_findings() -> dict[str, int]:

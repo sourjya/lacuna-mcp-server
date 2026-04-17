@@ -30,10 +30,10 @@
 
 | Spec | Status | Description |
 |------|--------|-------------|
-| spec-10-deep-mutation | Not specced | Mutation testing gap analysis |
-| spec-11-deep-flakiness | Not specced | Flaky test detection |
-| spec-12-deep-perf-fuzz | Not specced | Performance + fuzz/property gaps |
-| spec-13-deep-data-env | Not specced | Data/environment isolation audit |
+| spec-10-deep-mutation | Complete | Mutation testing gap analysis |
+| spec-11-deep-flakiness | Complete | Flaky test detection |
+| spec-12-deep-perf-fuzz | Complete | Performance + fuzz/property gaps |
+| spec-13-deep-data-env | Complete | Data/environment isolation audit |
 | spec-14-ci-auditor | Not specced | CI config analysis |
 
 ## Milestone 5: Output & Remediation

@@ -2,6 +2,12 @@
 
 ## 2026-04-17
 
+### spec-10 through 13: deep_checks (Complete)
+
+- **tools/deep_checks.py**: 5 analyzers (mutation gaps, flakiness, performance, fuzz/property, data/env isolation) using regex pattern matching against inventory and coverage data. 5 MCP tools. Separate _deep_check_findings state
+- **utils/state_collector.py**: Updated _collect_deep_checks
+- **Tests**: 13 unit tests, all passing
+
 ### spec-09-scoring-engine (Complete)
 
 - **tools/scoring_engine.py**: Weighted priority formula (0.30*risk + 0.20*usage + 0.15*complexity + 0.15*testability + 0.20*roi), configurable weights with sum validation, score_all_findings with NOW/NEXT/LATER tier labels. 3 MCP tools
