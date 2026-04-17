@@ -50,7 +50,7 @@
 |------|--------|-------------|
 | spec-18-suggest-mode | Complete | Draft test skeletons, fixture designs |
 | spec-19-apply-mode | Complete | Write fixes within authorised scope |
-| spec-20-diff-between-runs | Not specced | Run comparison, delta reporting |
+| spec-20-diff-between-runs | Complete | Run comparison, delta reporting |
 
 ## Architecture Decisions
 

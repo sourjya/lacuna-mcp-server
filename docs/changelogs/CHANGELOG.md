@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-20-diff-between-runs (Complete)
+
+- **tools/diff_between_runs.py**: Load previous findings JSON, title-based comparison, delta report (new/resolved/persisting with score changes). 2 MCP tools
+- **Tests**: 8 unit tests, all passing
+
 ### spec-19-apply-mode (Complete)
 
 - **tools/apply_mode.py**: Plan-then-execute pattern for writing test files. Mode gate (requires audit_mode=apply), target path computation, test file generation. 2 MCP tools. Only writes test files, never modifies source
