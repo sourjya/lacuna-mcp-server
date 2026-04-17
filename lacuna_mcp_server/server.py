@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
@@ -77,6 +78,15 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `list_source_entries` - List source entries, filter by language
 - `get_inventory_summary` - Aggregate inventory statistics
 - `clear_inventory` - Reset inventory to empty
+
+## Phase 3-4: Coverage Analysis
+
+- `ingest_coverage_report` - Parse Cobertura XML or LCOV coverage report
+- `build_static_test_map` - Map tests to source files via naming conventions
+- `get_coverage_summary` - Per-file coverage statistics
+- `list_uncovered_files` - Files below a coverage threshold
+- `list_weakly_covered_files` - High line coverage but low branch coverage
+- `clear_coverage_data` - Reset coverage data
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -102,6 +112,7 @@ TOOL_MODULES: list[ModuleType] = [
     step_orchestrator_mod,
     data_model_types_mod,
     test_inventory_mod,
+    coverage_analyzer_mod,
 ]
 
 for module in TOOL_MODULES:

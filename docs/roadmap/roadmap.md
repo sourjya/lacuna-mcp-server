@@ -16,7 +16,7 @@
 | Spec | Status | Description |
 |------|--------|-------------|
 | spec-05-test-inventory | Complete | Scan, classify, CRUD test/source entries |
-| spec-06-coverage-analyzer | Not specced | Coverage report parsing, static mapping, summary |
+| spec-06-coverage-analyzer | Complete | Coverage report parsing, static mapping, summary |
 
 ## Milestone 3: Gap Detection
 
