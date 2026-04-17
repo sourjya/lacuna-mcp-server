@@ -24,7 +24,7 @@
 |------|--------|-------------|
 | spec-07-finding-models | Complete | Finding, GapType, Evidence, RQPSTags models |
 | spec-08-gap-detector | Complete | R-QPS classification, CRUD findings |
-| spec-09-scoring-engine | Not specced | Priority formula, weights, modifiers |
+| spec-09-scoring-engine | Complete | Priority formula, weights, modifiers |
 
 ## Milestone 4: Deep Checks
 

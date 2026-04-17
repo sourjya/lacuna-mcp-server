@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-09-scoring-engine (Complete)
+
+- **tools/scoring_engine.py**: Weighted priority formula (0.30*risk + 0.20*usage + 0.15*complexity + 0.15*testability + 0.20*roi), configurable weights with sum validation, score_all_findings with NOW/NEXT/LATER tier labels. 3 MCP tools
+- **Tests**: 10 unit tests, all passing
+
 ### spec-08-gap-detector (Complete)
 
 - **tools/gap_detector.py**: Auto-detection (unmapped sources, low coverage, weak branches), full CRUD on findings, list with filters. 8 MCP tools. Creates Finding objects with evidence and R-QPS tags
