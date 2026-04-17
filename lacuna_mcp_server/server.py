@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.validation.instruction_validator import (
@@ -60,6 +61,11 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `advance_phase` - Move to the next audit phase
 - `follow_audit_plan` - Get guidance for current or specific phase
 - `get_audit_progress` - Visual progress report of all 8 phases
+
+## Data Model Lookups
+
+- `list_data_models` - List all models with enum types
+- `get_data_model_types` - Get valid enum values for a model
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -83,7 +89,7 @@ mcp: FastMCP = FastMCP(
 TOOL_MODULES: list[ModuleType] = [
     project_context_mod,
     step_orchestrator_mod,
-    # spec-04: data_model_types
+    data_model_types_mod,
 ]
 
 for module in TOOL_MODULES:
