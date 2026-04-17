@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server.tools import apply_mode as apply_mode_mod
 from lacuna_mcp_server.tools import audit_plan as audit_plan_mod
 from lacuna_mcp_server.tools import ci_auditor as ci_auditor_mod
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
@@ -148,6 +149,11 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `suggest_test_skeleton` - Draft a test skeleton for a finding
 - `suggest_fixture_design` - Draft fixture/setup code for a finding
 - `suggest_ci_improvements` - Draft CI config improvements with YAML snippets
+
+## Apply Mode (writes files - requires audit_mode = apply)
+
+- `get_apply_plan` - Preview what will be written before executing
+- `apply_test_skeleton` - Write a test skeleton file for a finding
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -182,6 +188,7 @@ TOOL_MODULES: list[ModuleType] = [
     exporter_mod,
     audit_plan_mod,
     suggest_mode_mod,
+    apply_mode_mod,
 ]
 
 for module in TOOL_MODULES:
