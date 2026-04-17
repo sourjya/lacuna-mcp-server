@@ -11,6 +11,7 @@ from enum import Enum
 
 from mcp.server.fastmcp import Context, FastMCP
 
+from lacuna_mcp_server.models.inventory_models import TestLevel, TestSize
 from lacuna_mcp_server.models.project_models import (
     AuditMode,
     CISystem,
@@ -28,6 +29,8 @@ _MODEL_REGISTRY: dict[str, type[Enum]] = {
     "TestRunner": TestRunner,
     "CISystem": CISystem,
     "AuditMode": AuditMode,
+    "TestLevel": TestLevel,
+    "TestSize": TestSize,
 }
 
 
