@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-16-exporter (Complete)
+
+- **utils/comprehensive_exporter.py**: JSON + Markdown export to .lacuna/ with timestamps, findings-only JSON for CI diffing. 2 MCP tools
+- **Tests**: 11 unit tests, all passing
+
 ### spec-15-remediation-planner (Complete)
 
 - **tools/remediation_planner.py**: NOW/NEXT/LATER remediation plan, test templates for top findings, PR checklist, assumptions management. 5 MCP tools

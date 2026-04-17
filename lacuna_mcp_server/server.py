@@ -29,6 +29,7 @@ from lacuna_mcp_server.tools import remediation_planner as remediation_planner_m
 from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
+from lacuna_mcp_server.utils import comprehensive_exporter as exporter_mod
 from lacuna_mcp_server.validation.instruction_validator import (
     validate_instructions_against_tools,
 )
@@ -130,6 +131,11 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `generate_pr_checklist` - PR checklist from findings
 - `add_assumption` - Document an audit assumption
 - `list_assumptions` - List all assumptions
+
+## Export
+
+- `export_audit_report` - Export JSON + Markdown report to .lacuna/
+- `export_findings_json` - Export findings-only JSON for CI diffing
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -161,6 +167,7 @@ TOOL_MODULES: list[ModuleType] = [
     deep_checks_mod,
     ci_auditor_mod,
     remediation_planner_mod,
+    exporter_mod,
 ]
 
 for module in TOOL_MODULES:
