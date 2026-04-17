@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-14-ci-auditor (Complete)
+
+- **tools/ci_auditor.py**: CI config analysis checking for matrix strategy, artifact upload, fail-fast, coverage steps. 3 MCP tools. Keyword-based checks against CI YAML content
+- **Tests**: 9 unit tests, all passing
+
 ### spec-10 through 13: deep_checks (Complete)
 
 - **tools/deep_checks.py**: 5 analyzers (mutation gaps, flakiness, performance, fuzz/property, data/env isolation) using regex pattern matching against inventory and coverage data. 5 MCP tools. Separate _deep_check_findings state
