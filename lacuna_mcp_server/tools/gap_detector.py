@@ -41,13 +41,8 @@ from mcp.server.fastmcp import Context, FastMCP
 
 from lacuna_mcp_server.models.finding_models import (
     Confidence,
-    Evidence,
-    Finding,
-    FindingCategory,
-    GapType,
-    RQPSTags,
 )
-from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
+from lacuna_mcp_server.utils.finding_store import FindingStore
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -57,9 +52,11 @@ from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 # Populated by _detect_gaps auto-detection and manual _add_finding calls.
 # Consumed by scoring_engine (Phase 8) and comprehensive_exporter (Phase 9).
 # Cleared via _clear_findings(). Separate from deep_checks._deep_check_findings.
-_findings: dict[str, Finding] = {}
+_store = FindingStore("TG")
 
-_id_gen = SequentialIdGenerator("TG")
+# Alias so `from lacuna_mcp_server.tools.gap_detector import _findings`
+# continues to work in 7+ other modules that read this dict directly.
+_findings = _store.findings
 
 
 # ──────────────────────────────────────────────
@@ -101,20 +98,7 @@ def _add_finding(
     Side effects:
         Adds a new Finding to _findings and increments _next_finding_id.
     """
-    fid = _id_gen.next()
-    evidence = Evidence(files=evidence_files or [])
-    _findings[fid] = Finding(
-        id=fid,
-        category=FindingCategory(category),
-        title=title,
-        summary=summary,
-        gap_type=GapType(gap_type),
-        risk=risk,
-        confidence=Confidence(confidence),
-        recommended_action=recommended_action,
-        evidence=evidence,
-        rqps=RQPSTags(risk=risk),
-    )
+    fid = _store.add(category, title, summary, gap_type, risk, confidence, recommended_action, evidence_files)
     return f"Added finding {fid}: {title}"
 
 
@@ -130,7 +114,7 @@ def _get_finding(finding_id: str) -> str:
     Returns:
         Markdown-formatted finding details, or an error string if not found.
     """
-    f = _findings.get(finding_id)
+    f = _store.get(finding_id)
     if not f:
         return f"Error: finding {finding_id} not found."
 
@@ -196,9 +180,8 @@ def _delete_finding(finding_id: str) -> str:
         Removes the Finding from _findings. Does not decrement _next_finding_id
         (IDs are never reused to maintain stable references).
     """
-    if finding_id not in _findings:
+    if not _store.delete(finding_id):
         return f"Error: finding {finding_id} not found."
-    del _findings[finding_id]
     return f"Deleted finding {finding_id}."
 
 
@@ -251,8 +234,7 @@ def _clear_findings() -> str:
         Clears _findings dict and resets _next_finding_id to 1.
     """
 
-    _findings.clear()
-    _id_gen.reset()
+    _store.clear()
     return "Findings cleared."
 
 

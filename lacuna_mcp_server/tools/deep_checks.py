@@ -37,28 +37,16 @@ import re
 
 from mcp.server.fastmcp import Context, FastMCP
 
-from lacuna_mcp_server.models.finding_models import (
-    Confidence,
-    Evidence,
-    Finding,
-    FindingCategory,
-    GapType,
-    RQPSTags,
-)
-from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
+from lacuna_mcp_server.utils.finding_store import FindingStore
 
 # ──────────────────────────────────────────────
 # Module-level state
 # ──────────────────────────────────────────────
 
-# Stores deep check findings keyed by ID (DC-001, DC-002, ...).
-# Separate from gap_detector._findings to allow independent lifecycle management.
-# Cleared via _clear_deep_checks(). Both dicts feed into scoring_engine.
-_deep_check_findings: dict[str, Finding] = {}
-
-# Sequential ID generator for DC-xxx IDs.
-# Reset when _clear_deep_checks() is called.
-_id_gen = SequentialIdGenerator("DC")
+# FindingStore encapsulates the dict + ID generator. The alias below ensures
+# existing imports of _deep_check_findings (tests, state_collector) still work.
+_store = FindingStore("DC")
+_deep_check_findings = _store.findings
 
 # Regex patterns for identifying high-value files that warrant deeper analysis.
 # These match against file paths (not contents) for speed.
@@ -114,18 +102,15 @@ def _add_dc_finding(
     Side effects:
         Adds a new Finding to _deep_check_findings and increments the ID counter.
     """
-    fid = _id_gen.next()
-    _deep_check_findings[fid] = Finding(
-        id=fid,
-        category=FindingCategory(category),
+    _store.add(
+        category=category,
         title=title,
         summary=summary,
-        gap_type=GapType(gap_type),
+        gap_type=gap_type,
         risk=risk,
-        confidence=Confidence(confidence),
-        evidence=Evidence(files=evidence_files or []),
-        rqps=RQPSTags(risk=risk),
+        confidence=confidence,
         recommended_action=recommended_action,
+        evidence_files=evidence_files,
     )
 
 
@@ -362,8 +347,7 @@ def _clear_deep_checks() -> str:
     Side effects:
         Clears _deep_check_findings dict and resets the ID generator.
     """
-    _deep_check_findings.clear()
-    _id_gen.reset()
+    _store.clear()
     return "Deep check findings cleared."
 
 

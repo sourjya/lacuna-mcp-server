@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### Code Review Refactors (Phase 2: F-02, F-04)
+
+- **F-02**: Extracted `FindingStore` class in utils/finding_store.py. Replaced 3 separate finding stores in gap_detector, deep_checks, ci_auditor with shared store instances. Module-level `_findings` aliases preserved for backward compatibility
+- **F-04**: Extracted `generate_test_skeleton()` in utils/test_skeleton.py. Replaced inline test code generation in suggest_mode and apply_mode with shared utility
+
 ### Code Review Refactors (Phase 1 + F-01)
 
 - **F-03**: Centralized tier thresholds - `TIER_NOW_THRESHOLD`, `TIER_NEXT_THRESHOLD`, `classify_tier()` in scoring_engine.py. Replaced 8 inline magic numbers across 3 files
