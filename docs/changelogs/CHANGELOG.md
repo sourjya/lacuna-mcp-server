@@ -2,6 +2,11 @@
 
 ## 2026-04-17
 
+### spec-19-apply-mode (Complete)
+
+- **tools/apply_mode.py**: Plan-then-execute pattern for writing test files. Mode gate (requires audit_mode=apply), target path computation, test file generation. 2 MCP tools. Only writes test files, never modifies source
+- **Tests**: 9 unit tests, all passing
+
 ### spec-18-suggest-mode (Complete)
 
 - **tools/suggest_mode.py**: Draft test skeletons (language-aware: Python/JS/TS), fixture designs (framework-aware: pytest/jest), CI improvement YAML snippets. 3 MCP tools. All output is markdown - never writes files
