@@ -23,6 +23,7 @@ from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
 from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
+from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
 from lacuna_mcp_server.validation.instruction_validator import (
@@ -98,6 +99,12 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `delete_finding` - Delete a finding
 - `list_findings` - List findings with filters
 - `clear_findings` - Reset all findings
+
+## Phase 8: Scoring
+
+- `score_all_findings` - Apply priority scoring formula to all findings
+- `get_scoring_weights` - View current scoring weights
+- `set_scoring_weights` - Set custom scoring weights (must sum to 1.0)
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
@@ -125,6 +132,7 @@ TOOL_MODULES: list[ModuleType] = [
     test_inventory_mod,
     coverage_analyzer_mod,
     gap_detector_mod,
+    scoring_engine_mod,
 ]
 
 for module in TOOL_MODULES:
