@@ -247,7 +247,7 @@ Use `compare_runs` to diff findings between audit runs - see what's new, what's 
 
 Format is auto-detected from file content, not extension.
 
-## 58 Tools
+## 69 Tools
 
 <details>
 <summary>Full tool list</summary>
@@ -262,15 +262,15 @@ Format is auto-detected from file content, not extension.
 
 **Inventory**: `run_inventory_scan`, `add_test_entry`, `add_source_entry`, `list_test_entries`, `list_source_entries`, `get_inventory_summary`, `clear_inventory`
 
-**Coverage**: `ingest_coverage_report`, `build_static_test_map`, `get_coverage_summary`, `list_uncovered_files`, `list_weakly_covered_files`, `clear_coverage_data`
+**Coverage**: `ingest_coverage_report`, `build_static_test_map`, `get_coverage_summary`, `list_uncovered_files`, `list_weakly_covered_files`, `ingest_per_test_coverage`, `get_tests_covering_file`, `list_incidentally_covered_files`, `get_per_test_coverage_instructions`, `clear_coverage_data`
 
 **Gap Detection**: `detect_gaps`, `add_finding`, `get_finding`, `update_finding`, `delete_finding`, `list_findings`, `clear_findings`
 
-**Scoring**: `score_all_findings`, `get_scoring_weights`, `set_scoring_weights`
+**Scoring**: `score_all_findings`, `get_scoring_weights`, `set_scoring_weights`, `add_modifier_to_finding`, `remove_modifier_from_finding`, `list_priority_modifiers`
 
 **Deep Checks**: `analyze_mutation_gaps`, `analyze_flakiness`, `analyze_performance_gaps`, `analyze_fuzz_property_gaps`, `analyze_data_env_isolation`
 
-**CI Audit**: `audit_ci_config`, `list_ci_findings`, `get_ci_summary`
+**CI Audit**: `audit_ci_config`, `lint_ci_config`, `list_ci_findings`, `get_ci_summary`
 
 **Remediation**: `generate_remediation_plan`, `generate_test_templates`, `generate_pr_checklist`, `add_assumption`, `list_assumptions`
 
@@ -282,6 +282,8 @@ Format is auto-detected from file content, not extension.
 
 **Run Comparison**: `load_previous_findings`, `compare_runs`
 
+**AST Analysis** *(optional — requires `[ast]` extras)*: `classify_test_by_ast`, `build_ast_test_map`, `detect_test_anti_patterns`
+
 </details>
 
 ## Development
@@ -290,7 +292,10 @@ Format is auto-detected from file content, not extension.
 # Install dev dependencies
 uv sync
 
-# Run tests (296 tests)
+# Install with AST analysis support (tree-sitter)
+uv sync --extra ast
+
+# Run tests (370 tests)
 uv run pytest -v
 
 # Lint

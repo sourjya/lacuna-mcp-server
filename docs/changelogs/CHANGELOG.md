@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.3.0 — 2026-05-20
+
+### Breaking Changes
+
+- **NOW tier threshold lowered from 4.0 to 3.5**. Findings previously classified as NEXT (score 3.5-3.99) will now be classified as NOW. CI pipelines gating on NOW-tier counts will see increased counts without new gaps being found.
+
+### New Features
+
+- **Priority modifiers** (spec-21): 5 context-aware score modifiers (+/-0.5) that adjust priority based on git diff, flakiness, CI artifacts, auto-generated code, and architecture scope. New tools: `add_modifier_to_finding`, `remove_modifier_from_finding`, `list_priority_modifiers`
+- **Enriched export schema** (spec-22): JSON export now includes `schema_version`, `detected_stack`, `inventory`, `remediation_plan`, and `pr_checklist` as top-level objects alongside findings
+- **Per-test coverage context** (spec-23): Ingest coverage.py JSON with `show_contexts=true` for per-test line attribution. Detect incidental coverage. New tools: `ingest_per_test_coverage`, `get_tests_covering_file`, `list_incidentally_covered_files`, `get_per_test_coverage_instructions`
+- **CI linter integration** (spec-25): Run external CI linters (actionlint, glab ci lint, circleci config validate) as subprocesses with graceful skip when unavailable. New tool: `lint_ci_config`
+- **AST-based analysis** (spec-24): Tree-sitter integration for import-based test classification, test-to-code mapping, and anti-pattern detection. Optional `[ast]` extras group. New tools: `classify_test_by_ast`, `build_ast_test_map`, `detect_test_anti_patterns`
+
+### Infrastructure
+
+- Added `[project.optional-dependencies] ast` extras group (tree-sitter + language grammars)
+- Updated kiro-rails to v0.6.0 (new review prompts, security hooks, steering files)
+- Added product direction paper and 5 new specs (21-25) with roadmap milestones 7-8
+- 69 tools total (was 58), 370 tests (was 296)
+
 ## 2026-04-17
 
 ### Code Review Refactors (Phase 2: F-02, F-04)
