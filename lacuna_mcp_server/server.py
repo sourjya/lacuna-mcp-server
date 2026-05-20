@@ -141,6 +141,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `analyze_performance_gaps` - Find code missing benchmarks
 - `analyze_fuzz_property_gaps` - Find parser/input code missing fuzz tests
 - `analyze_data_env_isolation` - Check test data/environment isolation
+- `get_mutation_testing_commands` - Get language-specific mutation testing commands
 
 ## Phase 7: CI Audit
 

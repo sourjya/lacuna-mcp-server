@@ -354,6 +354,112 @@ def _clear_deep_checks() -> str:
 # ──────────────────────────────────────────────
 # MCP tool registration
 # ──────────────────────────────────────────────
+# Mutation testing guidance
+# ──────────────────────────────────────────────
+
+# Language-to-tool mapping for mutation testing. Each entry provides
+# the tool name, install command, and run command template.
+_MUTATION_TOOLS: dict[str, dict[str, str]] = {
+    "Python": {
+        "tool": "mutmut",
+        "install": "pip install mutmut",
+        "run": "mutmut run",
+        "run_targeted": "mutmut run --paths-to-mutate={module}",
+        "report": "mutmut results",
+        "docs": "https://mutmut.readthedocs.io/",
+    },
+    "JavaScript": {
+        "tool": "Stryker",
+        "install": "npx stryker init",
+        "run": "npx stryker run",
+        "run_targeted": "npx stryker run --mutate '{module}'",
+        "report": "See stryker.log and reports/mutation/",
+        "docs": "https://stryker-mutator.io/docs/stryker-js/introduction/",
+    },
+    "TypeScript": {
+        "tool": "Stryker",
+        "install": "npx stryker init",
+        "run": "npx stryker run",
+        "run_targeted": "npx stryker run --mutate '{module}'",
+        "report": "See stryker.log and reports/mutation/",
+        "docs": "https://stryker-mutator.io/docs/stryker-js/introduction/",
+    },
+    "Java": {
+        "tool": "PIT (pitest)",
+        "install": "Add pitest-maven plugin to pom.xml",
+        "run": "mvn test-compile pitest:mutationCoverage",
+        "run_targeted": "mvn pitest:mutationCoverage -DtargetClasses={module}",
+        "report": "See target/pit-reports/",
+        "docs": "https://pitest.org/quickstart/maven/",
+    },
+    "C#": {
+        "tool": "Stryker.NET",
+        "install": "dotnet tool install -g dotnet-stryker",
+        "run": "dotnet stryker",
+        "run_targeted": "dotnet stryker --mutate '{module}'",
+        "report": "See StrykerOutput/",
+        "docs": "https://stryker-mutator.io/docs/stryker-net/introduction/",
+    },
+    "PHP": {
+        "tool": "Infection",
+        "install": "composer require --dev infection/infection",
+        "run": "vendor/bin/infection",
+        "run_targeted": "vendor/bin/infection --filter={module}",
+        "report": "See infection.log",
+        "docs": "https://infection.github.io/guide/",
+    },
+}
+
+
+def _get_mutation_testing_commands(target_module: str = "") -> str:
+    """Generate language-specific mutation testing commands.
+
+    Uses the detected project languages to provide install, run, and
+    report commands for the appropriate mutation testing tool.
+
+    Args:
+        target_module: Optional specific module/file to target. If provided,
+            generates a targeted command instead of full-project scan.
+
+    Returns:
+        Markdown with commands for each detected language.
+    """
+    from lacuna_mcp_server.tools.project_context import _project_context
+
+    if not _project_context.languages:
+        return "No languages detected. Set project context first (set_project_context or detect_project_stack)."
+
+    lines = ["# Mutation Testing Commands", ""]
+
+    for lang in _project_context.languages:
+        lang_name = lang.value  # e.g., "Python", "JavaScript"
+        if lang_name not in _MUTATION_TOOLS:
+            lines.append(f"## {lang_name}")
+            lines.append(f"No mutation testing tool configured for {lang_name}.")
+            lines.append("")
+            continue
+
+        tool = _MUTATION_TOOLS[lang_name]
+        lines.append(f"## {lang_name} — {tool['tool']}")
+        lines.append("")
+        lines.append(f"**Install**: `{tool['install']}`")
+        lines.append("")
+
+        if target_module:
+            cmd = tool["run_targeted"].format(module=target_module)
+            lines.append(f"**Run (targeted)**: `{cmd}`")
+        else:
+            lines.append(f"**Run (full)**: `{tool['run']}`")
+
+        lines.append("")
+        lines.append(f"**Report**: {tool['report']}")
+        lines.append(f"**Docs**: {tool['docs']}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+# ──────────────────────────────────────────────
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -416,3 +522,15 @@ def register_tools(mcp: FastMCP) -> None:
         environment coupling issues.
         """
         return _analyze_data_env_isolation()
+
+    @mcp.tool()
+    async def get_mutation_testing_commands(
+        ctx: Context, target_module: str = ""
+    ) -> str:
+        """Get language-specific mutation testing commands for this project.
+
+        Returns install, run, and report commands for the appropriate
+        mutation testing tool (mutmut, Stryker, PIT, Infection) based on
+        detected languages. Optionally target a specific module/file.
+        """
+        return _get_mutation_testing_commands(target_module)
