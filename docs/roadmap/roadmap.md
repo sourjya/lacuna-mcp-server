@@ -64,7 +64,7 @@
 | Spec | Status | Description |
 |------|--------|-------------|
 | [spec-23-per-test-coverage](../../.kiro/specs/spec-23-per-test-coverage/) | Complete | Per-test line attribution via coverage.py dynamic contexts |
-| [spec-24-ast-analysis](../../.kiro/specs/spec-24-ast-analysis/) | Planned | Tree-sitter/Semgrep for test classification, mapping, anti-pattern detection |
+| [spec-24-ast-analysis](../../.kiro/specs/spec-24-ast-analysis/) | Complete | Tree-sitter/Semgrep for test classification, mapping, anti-pattern detection |
 | [spec-25-ci-linter-integration](../../.kiro/specs/spec-25-ci-linter-integration/) | Complete | actionlint, glab ci lint, circleci config validate integration |
 
 ## Architecture Decisions
