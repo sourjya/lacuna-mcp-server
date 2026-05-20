@@ -83,10 +83,22 @@ All findings are gap_type=`missing` with risk=2 (low-medium).
 
 ### Recommended next steps
 
-1. Add `pytest-cov` to dev dependencies
-2. Generate coverage report and re-run audit with Phase 4 data
-3. Add `finding_store.py` and `id_generator.py` dedicated tests
-4. Consider adding `__init__.py` exclusion option to inventory scan
+1. ~~Add `finding_store.py` and `id_generator.py` dedicated tests~~ ✅ Done
+2. ~~Add `coverage_models.py` dedicated tests~~ ✅ Done
+3. Add `pytest-cov` to dev dependencies
+4. Generate coverage report and re-run audit with Phase 4 data
+5. Consider adding `__init__.py` exclusion option to inventory scan
+
+---
+
+## Resolution (2026-05-21)
+
+All three legitimate findings addressed:
+- `test_finding_store.py`: 12 tests (CRUD, clear, invalid inputs, evidence)
+- `test_id_generator.py`: 5 tests (sequential, padding, reset, independence)
+- `test_coverage_models.py`: 6 tests (defaults, full construction, edge cases)
+
+Test count: 426 → 449. Remaining 10 findings are confirmed false positives (`__init__.py` files, test infrastructure).
 
 ---
 
