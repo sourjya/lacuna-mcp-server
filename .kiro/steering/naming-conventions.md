@@ -7,17 +7,23 @@ description: File naming conventions for test files and source code organization
 
 ## Test Files Must Mirror Source File Names
 
-### Python
+Test files must use the **exact same name** as the source file they test, with the appropriate test suffix.
+
+### Backend (Python)
 
 | Source file | Test file |
 |---|---|
-| `lacuna_mcp_server/tools/gap_detector.py` | `tests/unit/test_gap_detector.py` |
-| `lacuna_mcp_server/models/finding_models.py` | `tests/unit/test_finding_models.py` |
-| `lacuna_mcp_server/utils/file_utils.py` | `tests/unit/test_file_utils.py` |
+| `src/services/auth.py` | `tests/unit/test_auth.py` |
+| `src/models/user.py` | `tests/unit/test_user.py` |
+
+### Frontend (TypeScript)
+
+| Source file | Test file |
+|---|---|
+| `src/features/auth/auth.service.ts` | `tests/unit/auth.service.test.ts` |
+| `src/shared/hooks/useAuth.ts` | `tests/unit/useAuth.test.ts` |
 
 ### Rules
 
-- snake_case for all filenames
-- Test files use `test_` prefix (pytest convention)
-- Test directory structure mirrors source directory structure
-- Integration tests use descriptive names (e.g., `test_server_integration.py`)
+- Never mix conventions - the test file name is always derived from the source file name
+- E2E tests use kebab-case descriptive names (e.g. `ingredient-analysis-flow.test.ts`)

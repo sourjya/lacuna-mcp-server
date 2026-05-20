@@ -150,3 +150,7 @@ class Finding(BaseModel):
     priority_score: float = Field(default=0.0, description="Computed priority score")
     confidence: Confidence = Field(default=Confidence.MEDIUM, description="Confidence level")
     recommended_action: str = Field(default="", description="Suggested remediation")
+    modifiers_applied: list[str] = Field(
+        default_factory=list,
+        description="Priority modifier codes applied to this finding (e.g., 'CHANGED_NO_COV')",
+    )

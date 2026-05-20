@@ -1,6 +1,6 @@
 # Lacuna MCP Server - Roadmap
 
-> Last updated: 2026-04-17
+> Last updated: 2026-05-20
 
 ## Milestone 1: Foundation (MVP) - Current
 
@@ -52,6 +52,21 @@
 | spec-19-apply-mode | Complete | Write fixes within authorised scope |
 | spec-20-diff-between-runs | Complete | Run comparison, delta reporting |
 
+## Milestone 7: Scoring & Export Enhancements
+
+| Spec | Status | Description |
+|------|--------|-------------|
+| [spec-21-priority-modifiers](../../.kiro/specs/spec-21-priority-modifiers/) | Planned | Context-aware score modifiers (+/-0.5), NOW threshold 4.0 -> 3.5 |
+| [spec-22-enriched-export](../../.kiro/specs/spec-22-enriched-export/) | Planned | Expanded JSON schema: detected_stack, inventory, remediation_plan, templates, checklist |
+
+## Milestone 8: Deep Analysis & CI Linting
+
+| Spec | Status | Description |
+|------|--------|-------------|
+| [spec-23-per-test-coverage](../../.kiro/specs/spec-23-per-test-coverage/) | Planned | Per-test line attribution via coverage.py dynamic contexts |
+| [spec-24-ast-analysis](../../.kiro/specs/spec-24-ast-analysis/) | Planned | Tree-sitter/Semgrep for test classification, mapping, anti-pattern detection |
+| [spec-25-ci-linter-integration](../../.kiro/specs/spec-25-ci-linter-integration/) | Planned | actionlint, glab ci lint, circleci config validate integration |
+
 ## Architecture Decisions
 
 | ADR | Description |
@@ -62,3 +77,4 @@
 
 - [Master Spec](docs/architecture/master-spec.md) - Full system design
 - [Research](docs/ideas/Designing%20an%20Agent-Friendly%20Prompt%20and%20Workflow%20for%20Test%20Gap%20Discovery.md) - Testing gap methodology research
+- [Product Direction](docs/ideas/test-gap-mcp-product-direction.md) - Product direction paper v1.0

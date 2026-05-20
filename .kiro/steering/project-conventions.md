@@ -4,59 +4,48 @@ inclusion: always
 
 # Project-Specific Conventions
 
-## Character Encoding - STRICT
-
-**Never use em dashes, en dashes, or other Unicode special punctuation anywhere in the project.**
-
-- No em dash (U+2014) - use ` - ` (space-hyphen-space) instead
-- No en dash (U+2013) - use `-` (hyphen) instead
-- No curly/smart quotes - use straight quotes `"` and `'`
+Rules specific to this project's codebase, tools, and architecture.
+For project-specific overrides (tech stack, ports, database, code style), see `user-project-overrides.md`.
 
 ## Git and Terminal Workflow
 
-Always use the standard git scripts in `scripts/` which pipe output through `tee` to `logs/`.
+Terminal output capture can be unreliable in this environment. Always use the standard git scripts in `scripts/` which pipe output through `tee` to `logs/`.
 
 ## Domain Constants Strategy
 
-**Rule: All domain constants live in Pydantic Enum classes in `models/` - never inline in tool files.**
+**Rule: All domain constants live in a dedicated constants directory - never inline in model files.**
+
+- Never define domain constants inline in a model file
+- When adding a new feature with constants, create a dedicated constants file
 
 ## Testing Execution
 
-- Always stream test output: `pytest -v --tb=short`
-- Both positive AND negative test cases required
+- Always stream test output: use `pytest -v --tb=short` with NO pipes (`| tail`, `| head`, `| grep`)
+- Both positive AND negative test cases are required
 
 ## Code Style
 
-- Python 3.12+ features allowed (match statements, type unions with `|`)
-- Use `datetime.now(timezone.utc)` - never `datetime.utcnow()`
-- Use Pydantic `Field(description=...)` for all model fields
-- MCP server: ALL logging to `stderr` via loguru, NEVER `stdout`
-- Use `async def` for all MCP tool handlers
-
-## Dependency Management
-
-- **uv only** - never pip, never poetry, never requirements.txt
-- Add deps: `uv add <package>`
-- Lockfile: `uv.lock` (committed)
-- Dev deps: `uv add --dev <package>`
-
-## MCP Server Development
-
-- Use `mcp[cli]` SDK with `FastMCP`
-- Tool descriptions are prompts for the LLM, not documentation for humans
-- Cap tool response sizes at ~100KB
-- Use `InMemoryTransport` for integration tests if needed
-
-## Output Directory
-
-- All audit outputs go to `.lacuna/` in the project root
-- `.lacuna/` is gitignored by default in target projects
-- Filenames include timestamps: `audit_report_20260417_134500.json`
+- Use `datetime.now(timezone.utc)` - never `datetime.utcnow()` (deprecated)
+- Use parameterized queries for all SQL - never string interpolation
+- Separation of concerns: keep services as separate classes
 
 ## Architecture Decisions
 
-- ADRs required before major implementations - store in `docs/decisions/`
+- ADRs are required before major implementations - store them in `docs/decisions/`
+
+## Environment and Tooling
+
+- Use the project's virtual environment for all Python work. Never install packages globally.
+- Never install packages in the global Python registry.
 
 ## Command Output Logging - MANDATORY
 
-ALL commands that produce output MUST be logged to `logs/` using `tee`.
+ALL commands that produce output you need to analyze MUST be logged to files using `tee`.
+
+### Logging Pattern:
+```bash
+python -m pytest tests/ -v --tb=short 2>&1 | tee logs/test_results.log
+```
+
+### Log File Location:
+- All command logs: `logs/`

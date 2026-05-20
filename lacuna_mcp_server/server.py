@@ -118,6 +118,9 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `score_all_findings` - Apply priority scoring formula to all findings
 - `get_scoring_weights` - View current scoring weights
 - `set_scoring_weights` - Set custom scoring weights (must sum to 1.0)
+- `add_modifier_to_finding` - Add a context-aware priority modifier (+/-0.5) to a finding
+- `remove_modifier_from_finding` - Remove a previously applied modifier from a finding
+- `list_priority_modifiers` - List available modifiers and their values
 
 ## Phase 6: Deep Checks
 
