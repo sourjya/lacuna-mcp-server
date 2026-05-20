@@ -101,6 +101,10 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `get_coverage_summary` - Per-file coverage statistics
 - `list_uncovered_files` - Files below a coverage threshold
 - `list_weakly_covered_files` - High line coverage but low branch coverage
+- `ingest_per_test_coverage` - Parse coverage.py JSON with per-test contexts
+- `get_tests_covering_file` - Which tests cover a specific file
+- `list_incidentally_covered_files` - Files covered only as side effects
+- `get_per_test_coverage_instructions` - How to generate per-test coverage data
 - `clear_coverage_data` - Reset coverage data
 
 ## Phase 5: Gap Detection

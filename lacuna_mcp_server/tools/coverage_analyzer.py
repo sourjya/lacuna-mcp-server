@@ -63,6 +63,13 @@ _file_coverages: dict[str, FileCoverage] = {}
 _test_to_source_map: dict[str, list[str]] = {}
 _source_to_test_map: dict[str, list[str]] = {}
 
+# Per-test coverage data from coverage.py JSON with show_contexts=true.
+# _per_test_data: test function name -> dict of file -> set of line numbers.
+# _file_to_tests: source file path -> list of test function names covering it.
+# These are populated by _ingest_per_test_coverage and cleared with coverage data.
+_per_test_data: dict[str, dict[str, set[int]]] = {}
+_file_to_tests: dict[str, list[str]] = {}
+
 # ──────────────────────────────────────────────
 # Parsers
 # ──────────────────────────────────────────────
@@ -405,6 +412,165 @@ def _list_weakly_covered_files(
     return "\n".join(lines)
 
 
+# ──────────────────────────────────────────────
+# Per-test coverage (spec-23)
+# ──────────────────────────────────────────────
+
+
+def _ingest_per_test_coverage(report_path: str) -> str:
+    """Parse a coverage.py JSON report with show_contexts=true.
+
+    The coverage.py JSON format with contexts has per-file entries where each
+    file contains a 'contexts' dict mapping line numbers (as strings) to lists
+    of context names (test functions that executed that line).
+
+    Args:
+        report_path: Path to the coverage.py JSON file.
+
+    Returns:
+        Summary of ingested data or error message.
+
+    Side effects:
+        Populates _per_test_data and _file_to_tests.
+    """
+    import json
+
+    path = Path(report_path)
+    if not path.exists():
+        return f"Error: file not found: {report_path}"
+
+    try:
+        data = json.loads(path.read_text())
+    except (json.JSONDecodeError, OSError) as e:
+        return f"Error parsing coverage JSON: {e}"
+
+    files = data.get("files", {})
+    _per_test_data.clear()
+    _file_to_tests.clear()
+
+    for file_path, file_data in files.items():
+        contexts = file_data.get("contexts", {})
+        if not contexts:
+            continue
+
+        # Build forward index: test -> {file -> {lines}}
+        # Build reverse index: file -> [tests]
+        file_tests: set[str] = set()
+        for line_str, ctx_list in contexts.items():
+            line_num = int(line_str)
+            for ctx in ctx_list:
+                # Strip the "|run" suffix that coverage.py appends
+                test_name = ctx.split("|")[0] if "|" in ctx else ctx
+                if not test_name:
+                    continue
+                file_tests.add(test_name)
+                # Build forward index
+                if test_name not in _per_test_data:
+                    _per_test_data[test_name] = {}
+                if file_path not in _per_test_data[test_name]:
+                    _per_test_data[test_name][file_path] = set()
+                _per_test_data[test_name][file_path].add(line_num)
+
+        if file_tests:
+            _file_to_tests[file_path] = sorted(file_tests)
+
+    return f"Ingested per-test coverage: {len(_per_test_data)} tests, {len(_file_to_tests)} files."
+
+
+def _get_tests_covering_file(file_path: str) -> str:
+    """Return which test functions cover a given source file.
+
+    Args:
+        file_path: Relative path to the source file.
+
+    Returns:
+        Markdown list of test functions, or message if no data.
+    """
+    if not _file_to_tests:
+        return "No per-test coverage data loaded. Ingest a coverage.py JSON with show_contexts first."
+
+    tests = _file_to_tests.get(file_path, [])
+    if not tests:
+        return f"No tests cover '{file_path}' in per-test data."
+
+    lines = [f"# Tests covering {file_path}", f"\n{len(tests)} test(s):", ""]
+    for t in tests:
+        lines.append(f"- {t}")
+    return "\n".join(lines)
+
+
+def _list_incidentally_covered_files() -> str:
+    """Find files covered only by tests that don't target them.
+
+    A file is incidentally covered if the tests covering it don't match
+    its name (no naming convention link). Uses a simple heuristic: if the
+    test file name doesn't contain any part of the source file name, the
+    coverage is incidental.
+
+    Returns:
+        Markdown list of incidentally covered files, or message if no data.
+    """
+    if not _file_to_tests:
+        return "No per-test coverage data loaded."
+
+    incidental: list[str] = []
+    for file_path, tests in _file_to_tests.items():
+        # Extract the base name without extension for matching
+        stem = Path(file_path).stem  # e.g., "db" from "src/db.py"
+        # Check if any covering test targets this file by name
+        has_targeted_test = any(stem in t for t in tests)
+        if not has_targeted_test:
+            incidental.append(file_path)
+
+    if not incidental:
+        return "No incidentally covered files detected."
+
+    lines = [f"# Incidentally Covered Files ({len(incidental)})", ""]
+    for f in incidental:
+        covering = _file_to_tests.get(f, [])
+        lines.append(f"- **{f}** — covered by: {', '.join(covering[:3])}")
+    return "\n".join(lines)
+
+
+def _get_per_test_coverage_instructions() -> str:
+    """Return language-specific commands for generating per-test coverage.
+
+    Returns:
+        Markdown with commands for Python, JS/TS, and Java.
+    """
+    return """# Per-Test Coverage Instructions
+
+## Python (coverage.py + pytest)
+
+Add to your `.coveragerc` or `pyproject.toml`:
+
+```toml
+[tool.coverage.run]
+dynamic_context = "test_function"
+
+[tool.coverage.json]
+show_contexts = true
+```
+
+Then run:
+```bash
+pytest --cov --cov-report=json
+```
+
+The resulting `coverage.json` will contain per-test line attribution.
+
+## JavaScript/TypeScript (Jest)
+
+Jest does not natively support per-test coverage contexts.
+Use `--collectCoverageFrom` with test-specific runs for approximation.
+
+## Java (JaCoCo)
+
+JaCoCo does not support per-test contexts natively.
+Use the Maven Surefire `forkCount=1/reuseForks=false` with per-test reports.
+"""
+
+
 def _clear_coverage_data() -> str:
     """Reset all coverage state: file coverages and test-to-source mappings.
 
@@ -420,6 +586,8 @@ def _clear_coverage_data() -> str:
     _file_coverages.clear()
     _test_to_source_map.clear()
     _source_to_test_map.clear()
+    _per_test_data.clear()
+    _file_to_tests.clear()
     return "Coverage data cleared."
 
 
@@ -500,3 +668,41 @@ def register_tools(mcp: FastMCP) -> None:
         Use this to re-ingest coverage reports from scratch.
         """
         return _clear_coverage_data()
+
+    @mcp.tool()
+    async def ingest_per_test_coverage(ctx: Context, report_path: str) -> str:
+        """Parse a coverage.py JSON report with per-test context attribution.
+
+        Requires coverage.py JSON generated with show_contexts=true and
+        dynamic_context=test_function. Builds a reverse index of which
+        tests cover which files.
+        """
+        return _ingest_per_test_coverage(report_path)
+
+    @mcp.tool()
+    async def get_tests_covering_file(ctx: Context, file_path: str) -> str:
+        """Return which test functions cover a given source file.
+
+        Uses per-test coverage data to show exactly which tests executed
+        lines in the specified file.
+        """
+        return _get_tests_covering_file(file_path)
+
+    @mcp.tool()
+    async def list_incidentally_covered_files(ctx: Context) -> str:
+        """Find files covered only by tests that don't target them.
+
+        Incidental coverage means lines are executed as side effects of
+        unrelated tests. These files may appear covered but lack meaningful
+        assertions about their behavior.
+        """
+        return _list_incidentally_covered_files()
+
+    @mcp.tool()
+    async def get_per_test_coverage_instructions(ctx: Context) -> str:
+        """Get language-specific commands for generating per-test coverage data.
+
+        Returns instructions for Python (coverage.py), JavaScript (Jest),
+        and Java (JaCoCo).
+        """
+        return _get_per_test_coverage_instructions()
