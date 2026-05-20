@@ -32,8 +32,13 @@ See also: models/finding_models.py for Finding, GapType, Confidence enums
 
 from __future__ import annotations
 
+import json as _json
+import shutil
+import subprocess
+import time
 from pathlib import Path
 
+from loguru import logger
 from mcp.server.fastmcp import Context, FastMCP
 
 from lacuna_mcp_server.utils.finding_store import FindingStore
@@ -199,6 +204,199 @@ def _clear_ci_findings() -> str:
 
 
 # ──────────────────────────────────────────────
+# External CI linter integration
+# ──────────────────────────────────────────────
+
+# Dispatch config for external CI linters. Each entry maps a CI system
+# to its linter binary, arguments, and target file pattern.
+CI_LINTERS: dict[str, dict[str, str | list[str]]] = {
+    "github_actions": {
+        "binary": "actionlint",
+        "args": ["-format", "{{json .}}"],
+        "target_pattern": ".github/workflows/*.yml",
+    },
+    "gitlab": {
+        "binary": "glab",
+        "args": ["ci", "lint"],
+        "target_pattern": ".gitlab-ci.yml",
+    },
+    "circleci": {
+        "binary": "circleci",
+        "args": ["config", "validate"],
+        "target_pattern": ".circleci/config.yml",
+    },
+}
+
+# Subprocess timeout for linter invocations (seconds).
+_LINTER_TIMEOUT: int = 30
+
+
+def _check_linter_available(binary: str) -> bool:
+    """Check if a linter binary is available on PATH.
+
+    Args:
+        binary: Name of the binary to check (e.g., 'actionlint').
+
+    Returns:
+        True if the binary is found, False otherwise.
+    """
+    return shutil.which(binary) is not None
+
+
+def _parse_actionlint_output(stdout: str) -> list[dict]:
+    """Parse actionlint JSON output into a list of issue dicts.
+
+    actionlint with `-format '{{json .}}'` outputs a JSON array of objects
+    with message, filepath, line, column, and kind fields.
+
+    Args:
+        stdout: Raw stdout from actionlint subprocess.
+
+    Returns:
+        List of issue dicts, or empty list on parse failure.
+    """
+    if not stdout.strip():
+        return []
+    try:
+        return _json.loads(stdout)
+    except (ValueError, _json.JSONDecodeError):
+        return []
+
+
+def _parse_glab_output(stdout: str, stderr: str) -> list[dict]:
+    """Parse glab ci lint output into a list of issue dicts.
+
+    glab outputs 'Syntax is correct' on success, or error text on failure.
+
+    Args:
+        stdout: Raw stdout from glab subprocess.
+        stderr: Raw stderr from glab subprocess.
+
+    Returns:
+        List of issue dicts (empty if valid, one entry per error line).
+    """
+    combined = (stdout + stderr).strip()
+    if "syntax is correct" in combined.lower():
+        return []
+    # Each non-empty line that isn't "syntax is correct" is an issue
+    issues = []
+    for line in combined.splitlines():
+        line = line.strip()
+        if line and "syntax is correct" not in line.lower():
+            issues.append({"message": line, "filepath": ".gitlab-ci.yml", "line": 0})
+    return issues if issues else []
+
+
+def _parse_circleci_output(stdout: str, stderr: str) -> list[dict]:
+    """Parse circleci config validate output into a list of issue dicts.
+
+    circleci outputs 'is valid' on success, or error text on failure.
+
+    Args:
+        stdout: Raw stdout from circleci subprocess.
+        stderr: Raw stderr from circleci subprocess.
+
+    Returns:
+        List of issue dicts (empty if valid, one entry per error).
+    """
+    combined = (stdout + stderr).strip()
+    if "is valid" in combined.lower():
+        return []
+    issues = []
+    for line in combined.splitlines():
+        line = line.strip()
+        if line:
+            issues.append({"message": line, "filepath": ".circleci/config.yml", "line": 0})
+    return issues if issues else []
+
+
+def _lint_ci_config(ci_system: str, directory: str = ".") -> str:
+    """Run an external CI linter and store findings.
+
+    Invokes the appropriate linter binary as a subprocess, parses its output,
+    and creates CI findings for each issue found. Skips gracefully if the
+    binary is not installed.
+
+    Args:
+        ci_system: CI system key (must be in CI_LINTERS).
+        directory: Root directory of the project.
+
+    Returns:
+        Summary string with linter results or unavailability message.
+
+    Side effects:
+        May add findings to _ci_findings via _add_ci_finding.
+        Logs subprocess details at DEBUG level.
+    """
+    if ci_system not in CI_LINTERS:
+        supported = ", ".join(CI_LINTERS.keys())
+        return f"Error: unsupported CI system '{ci_system}'. Supported: {supported}"
+
+    config = CI_LINTERS[ci_system]
+    binary = config["binary"]
+
+    if not _check_linter_available(binary):
+        return f"Linter '{binary}' not found on PATH. Install it to enable CI linting."
+
+    # Build command
+    cmd = [binary] + list(config["args"])
+    root = Path(directory)
+
+    # For actionlint, append target files
+    if ci_system == "github_actions":
+        targets = list(root.glob(config["target_pattern"]))
+        if not targets:
+            return "No GitHub Actions workflow files found."
+        cmd.extend(str(t) for t in targets)
+
+    # Run subprocess with timeout and observability logging
+    start = time.time()
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=_LINTER_TIMEOUT,
+            cwd=directory,
+        )
+        duration_ms = int((time.time() - start) * 1000)
+        logger.debug(
+            "CI linter subprocess: cmd={cmd} exit={exit} duration={dur}ms stderr={err}",
+            cmd=" ".join(cmd),
+            exit=result.returncode,
+            dur=duration_ms,
+            err=result.stderr[:500] if result.stderr else "",
+        )
+    except subprocess.TimeoutExpired:
+        return f"Linter '{binary}' timed out after {_LINTER_TIMEOUT}s."
+    except OSError as e:
+        return f"Error running '{binary}': {e}"
+
+    # Parse output based on CI system
+    if ci_system == "github_actions":
+        issues = _parse_actionlint_output(result.stdout)
+    elif ci_system == "gitlab":
+        issues = _parse_glab_output(result.stdout, result.stderr)
+    elif ci_system == "circleci":
+        issues = _parse_circleci_output(result.stdout, result.stderr)
+    else:
+        issues = []
+
+    # Create findings for each issue
+    for issue in issues:
+        _add_ci_finding(
+            title=f"Lint: {issue.get('message', 'unknown issue')[:80]}",
+            summary=issue.get("message", ""),
+            risk=2,
+            evidence_files=[issue.get("filepath", "")],
+        )
+
+    if issues:
+        return f"Linter '{binary}' found {len(issues)} issue(s)."
+    return f"Linter '{binary}' passed - no issues found."
+
+
+# ──────────────────────────────────────────────
 # MCP tool registration
 # ──────────────────────────────────────────────
 
@@ -235,3 +433,13 @@ def register_tools(mcp: FastMCP) -> None:
     async def get_ci_summary(ctx: Context) -> str:
         """Get a summary of the CI audit results."""
         return _get_ci_summary()
+
+    @mcp.tool()
+    async def lint_ci_config(ctx: Context, ci_system: str, directory: str = ".") -> str:
+        """Run external CI linters (actionlint, glab ci lint, circleci config validate).
+
+        Requires the linter binary to be installed. Skips gracefully if unavailable.
+        Findings are stored as CI- prefixed entries in the CI findings store.
+        Supported ci_system values: github_actions, gitlab, circleci.
+        """
+        return _lint_ci_config(ci_system=ci_system, directory=directory)

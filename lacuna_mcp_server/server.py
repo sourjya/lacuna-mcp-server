@@ -133,6 +133,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 ## Phase 7: CI Audit
 
 - `audit_ci_config` - Analyze CI configuration for testing issues
+- `lint_ci_config` - Run external CI linters (actionlint, glab, circleci)
 - `list_ci_findings` - List CI-specific findings
 - `get_ci_summary` - CI audit summary
 
