@@ -34,6 +34,10 @@ from mcp.server.fastmcp import Context, FastMCP
 # no previous run loaded (first run).
 _previous_findings: list[dict] = []
 
+# Run history for trend tracking. Each entry is a list of finding dicts
+# from a single run, ordered chronologically (oldest first).
+_run_history: list[list[dict]] = []
+
 
 # ──────────────────────────────────────────────
 # Core logic
@@ -148,11 +152,123 @@ def _compare_runs() -> str:
     return "\n".join(lines)
 
 
+def _load_run_history(file_paths: list[str]) -> str:
+    """Load multiple previous run findings files for trend analysis.
+
+    Files should be provided in chronological order (oldest first).
+    Each file is a findings-only JSON array exported by export_findings_json.
+
+    Args:
+        file_paths: List of paths to findings_*.json files, oldest first.
+
+    Returns:
+        Summary of how many runs were loaded.
+
+    Side effects:
+        Replaces _run_history module state.
+    """
+    global _run_history
+    _run_history = []
+
+    for fp in file_paths:
+        path = Path(fp)
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text())
+            if isinstance(data, list):
+                _run_history.append(data)
+        except (json.JSONDecodeError, OSError):
+            continue
+
+    return f"Loaded {len(_run_history)} run(s) into history."
+
+
+def _get_trend_report() -> str:
+    """Generate a trend report across multiple runs.
+
+    Shows finding count trajectory, gap type distribution changes,
+    and velocity (improving/degrading/stable).
+
+    Returns:
+        Markdown trend report, or message if no history.
+    """
+    if not _run_history:
+        return "No run history loaded. Use load_run_history with multiple findings files."
+
+    lines = ["# Trend Report", f"\n**Runs analyzed**: {len(_run_history)}", ""]
+
+    # Finding count over time
+    counts = [len(run) for run in _run_history]
+    lines.append("## Finding Count Over Time")
+    lines.append("")
+    for i, count in enumerate(counts, 1):
+        delta = ""
+        if i > 1:
+            diff = count - counts[i - 2]
+            if diff > 0:
+                delta = f" (+{diff} ↑)"
+            elif diff < 0:
+                delta = f" ({diff} ↓)"
+            else:
+                delta = " (=)"
+        lines.append(f"- Run {i}: **{count}** finding(s){delta}")
+
+    # Velocity assessment
+    lines.append("")
+    if len(counts) >= 2:
+        first = counts[0]
+        last = counts[-1]
+        if last < first:
+            pct = ((first - last) / first) * 100
+            lines.append("## Velocity: Improving ↓")
+            lines.append(f"Findings decreased by {pct:.0f}% ({first} → {last})")
+        elif last > first:
+            pct = ((last - first) / first) * 100
+            lines.append("## Velocity: Degrading ↑")
+            lines.append(f"Findings increased by {pct:.0f}% ({first} → {last})")
+        else:
+            lines.append("## Velocity: Stable →")
+            lines.append("Finding count unchanged across runs.")
+
+    # Gap type distribution in latest run
+    if _run_history:
+        latest = _run_history[-1]
+        gap_types: dict[str, int] = {}
+        for f in latest:
+            gt = f.get("gap_type", "unknown")
+            gap_types[gt] = gap_types.get(gt, 0) + 1
+        if gap_types:
+            lines.append("")
+            lines.append("## Gap Type Distribution (Latest Run)")
+            lines.append("")
+            for gt, count in sorted(gap_types.items(), key=lambda x: -x[1]):
+                lines.append(f"- **{gt}**: {count}")
+
+    # Persistent findings (appear in all runs)
+    if len(_run_history) >= 2:
+        first_titles = {f.get("title", "").lower() for f in _run_history[0]}
+        persistent = first_titles
+        for run in _run_history[1:]:
+            run_titles = {f.get("title", "").lower() for f in run}
+            persistent = persistent & run_titles
+        if persistent:
+            lines.append("")
+            lines.append(f"## Persistent Findings ({len(persistent)})")
+            lines.append("*Present in every run — may need escalation:*")
+            lines.append("")
+            for title in sorted(persistent):
+                lines.append(f"- {title}")
+
+    return "\n".join(lines)
+
+
 def _clear_previous_findings() -> str:
-    """Reset previous run data."""
-    global _previous_findings
+    """Reset previous run data and run history."""
+    global _previous_findings, _run_history
     _previous_findings = []
-    return "Previous findings cleared."
+    _run_history = []
+    return "Previous findings and run history cleared."
 
 
 # ──────────────────────────────────────────────
@@ -181,3 +297,22 @@ def register_tools(mcp: FastMCP) -> None:
         Requires load_previous_findings to be called first.
         """
         return _compare_runs()
+
+    @mcp.tool()
+    async def load_run_history(ctx: Context, file_paths: list[str]) -> str:
+        """Load multiple previous findings files for trend analysis.
+
+        Pass paths to findings_*.json files from .lacuna/ in chronological
+        order (oldest first). Enables trend reporting across sprints.
+        """
+        return _load_run_history(file_paths)
+
+    @mcp.tool()
+    async def get_trend_report(ctx: Context) -> str:
+        """Generate a trend report across multiple audit runs.
+
+        Shows finding count trajectory, velocity (improving/degrading/stable),
+        gap type distribution, and persistent findings that appear in every run.
+        Requires load_run_history to be called first.
+        """
+        return _get_trend_report()

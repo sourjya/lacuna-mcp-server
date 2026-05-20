@@ -177,6 +177,8 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 
 - `load_previous_findings` - Load findings from a previous run for diffing
 - `compare_runs` - Delta report: new, resolved, and persisting findings
+- `load_run_history` - Load multiple runs for trend analysis
+- `get_trend_report` - Trend report: velocity, distribution, persistent findings
 """
 
 SERVER_DEPENDENCIES = ["pydantic"]
