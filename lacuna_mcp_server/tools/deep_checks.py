@@ -460,6 +460,105 @@ def _get_mutation_testing_commands(target_module: str = "") -> str:
 
 
 # ──────────────────────────────────────────────
+# Performance benchmark guidance
+# ──────────────────────────────────────────────
+
+_BENCHMARK_TOOLS: dict[str, dict[str, str]] = {
+    "Python": {
+        "tool": "pytest-benchmark",
+        "install": "pip install pytest-benchmark",
+        "run": "pytest --benchmark-only",
+        "run_targeted": "pytest --benchmark-only -k {function}",
+        "compare": "pytest --benchmark-compare",
+        "docs": "https://pytest-benchmark.readthedocs.io/",
+    },
+    "JavaScript": {
+        "tool": "vitest bench",
+        "install": "npm install -D vitest",
+        "run": "npx vitest bench",
+        "run_targeted": "npx vitest bench --filter {function}",
+        "compare": "Compare against saved baselines in bench/ directory",
+        "docs": "https://vitest.dev/guide/features.html#benchmarking",
+    },
+    "TypeScript": {
+        "tool": "vitest bench",
+        "install": "npm install -D vitest",
+        "run": "npx vitest bench",
+        "run_targeted": "npx vitest bench --filter {function}",
+        "compare": "Compare against saved baselines in bench/ directory",
+        "docs": "https://vitest.dev/guide/features.html#benchmarking",
+    },
+    "Java": {
+        "tool": "JMH (Java Microbenchmark Harness)",
+        "install": "Add jmh-core and jmh-generator-annprocess to pom.xml",
+        "run": "mvn clean install && java -jar target/benchmarks.jar",
+        "run_targeted": "java -jar target/benchmarks.jar {function}",
+        "compare": "Use JMH JSON output with jmh-visualizer",
+        "docs": "https://openjdk.org/projects/code-tools/jmh/",
+    },
+    "Go": {
+        "tool": "go test -bench",
+        "install": "Built-in (no install needed)",
+        "run": "go test -bench=. -benchmem ./...",
+        "run_targeted": "go test -bench={function} -benchmem ./...",
+        "compare": "Use benchstat for comparison: go install golang.org/x/perf/cmd/benchstat@latest",
+        "docs": "https://pkg.go.dev/testing#hdr-Benchmarks",
+    },
+    "Rust": {
+        "tool": "criterion",
+        "install": "Add criterion = \"0.5\" to [dev-dependencies] in Cargo.toml",
+        "run": "cargo bench",
+        "run_targeted": "cargo bench -- {function}",
+        "compare": "criterion auto-compares against previous runs",
+        "docs": "https://bheisler.github.io/criterion.rs/book/",
+    },
+}
+
+
+def _get_benchmark_commands(target_function: str = "") -> str:
+    """Generate language-specific performance benchmark commands.
+
+    Args:
+        target_function: Optional function/method name to benchmark specifically.
+
+    Returns:
+        Markdown with benchmark setup commands for each detected language.
+    """
+    from lacuna_mcp_server.tools.project_context import _project_context
+
+    if not _project_context.languages:
+        return "No languages detected. Set project context first."
+
+    lines = ["# Performance Benchmark Commands", ""]
+
+    for lang in _project_context.languages:
+        lang_name = lang.value
+        if lang_name not in _BENCHMARK_TOOLS:
+            lines.append(f"## {lang_name}")
+            lines.append(f"No benchmark tool configured for {lang_name}.")
+            lines.append("")
+            continue
+
+        tool = _BENCHMARK_TOOLS[lang_name]
+        lines.append(f"## {lang_name} — {tool['tool']}")
+        lines.append("")
+        lines.append(f"**Install**: `{tool['install']}`")
+        lines.append("")
+
+        if target_function:
+            cmd = tool["run_targeted"].format(function=target_function)
+            lines.append(f"**Run (targeted)**: `{cmd}`")
+        else:
+            lines.append(f"**Run**: `{tool['run']}`")
+
+        lines.append(f"**Compare**: {tool['compare']}")
+        lines.append(f"**Docs**: {tool['docs']}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+# ──────────────────────────────────────────────
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -534,3 +633,15 @@ def register_tools(mcp: FastMCP) -> None:
         detected languages. Optionally target a specific module/file.
         """
         return _get_mutation_testing_commands(target_module)
+
+    @mcp.tool()
+    async def get_benchmark_commands(
+        ctx: Context, target_function: str = ""
+    ) -> str:
+        """Get language-specific performance benchmark commands.
+
+        Returns install, run, and compare commands for the appropriate
+        benchmark tool (pytest-benchmark, vitest bench, JMH, criterion)
+        based on detected languages. Optionally target a specific function.
+        """
+        return _get_benchmark_commands(target_function)
