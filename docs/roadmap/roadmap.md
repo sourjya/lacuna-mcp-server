@@ -56,16 +56,16 @@
 
 | Spec | Status | Description |
 |------|--------|-------------|
-| [spec-21-priority-modifiers](../../.kiro/specs/spec-21-priority-modifiers/) | Planned | Context-aware score modifiers (+/-0.5), NOW threshold 4.0 -> 3.5 |
-| [spec-22-enriched-export](../../.kiro/specs/spec-22-enriched-export/) | Planned | Expanded JSON schema: detected_stack, inventory, remediation_plan, templates, checklist |
+| [spec-21-priority-modifiers](../../.kiro/specs/spec-21-priority-modifiers/) | Complete | Context-aware score modifiers (+/-0.5), NOW threshold 4.0 -> 3.5 |
+| [spec-22-enriched-export](../../.kiro/specs/spec-22-enriched-export/) | Complete | Expanded JSON schema: detected_stack, inventory, remediation_plan, templates, checklist |
 
 ## Milestone 8: Deep Analysis & CI Linting
 
 | Spec | Status | Description |
 |------|--------|-------------|
-| [spec-23-per-test-coverage](../../.kiro/specs/spec-23-per-test-coverage/) | Planned | Per-test line attribution via coverage.py dynamic contexts |
+| [spec-23-per-test-coverage](../../.kiro/specs/spec-23-per-test-coverage/) | Complete | Per-test line attribution via coverage.py dynamic contexts |
 | [spec-24-ast-analysis](../../.kiro/specs/spec-24-ast-analysis/) | Planned | Tree-sitter/Semgrep for test classification, mapping, anti-pattern detection |
-| [spec-25-ci-linter-integration](../../.kiro/specs/spec-25-ci-linter-integration/) | Planned | actionlint, glab ci lint, circleci config validate integration |
+| [spec-25-ci-linter-integration](../../.kiro/specs/spec-25-ci-linter-integration/) | Complete | actionlint, glab ci lint, circleci config validate integration |
 
 ## Architecture Decisions
 
