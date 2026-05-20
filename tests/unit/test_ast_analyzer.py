@@ -4,11 +4,15 @@ Covers: test classification by imports, test-to-code mapping via imports,
 anti-pattern detection, fallback when tree-sitter unavailable.
 """
 
+from unittest.mock import MagicMock, patch
+
 from lacuna_mcp_server.tools.ast_analyzer import (
     SIZE_INDICATORS,
     _build_ast_test_map,
     _classify_test_by_ast,
     _detect_test_anti_patterns,
+    _get_rules_dir,
+    _run_semgrep_rules,
 )
 from lacuna_mcp_server.tools.test_inventory import _add_source_entry, _add_test_entry
 
@@ -140,3 +144,38 @@ class TestAntiPatterns:
         """Should handle missing file gracefully."""
         result = _detect_test_anti_patterns("/nonexistent/test.py")
         assert result == []
+
+
+# ──────────────────────────────────────────────
+# Semgrep rule scanning
+# ──────────────────────────────────────────────
+
+
+class TestSemgrepRules:
+    """Test _run_semgrep_rules and rule file infrastructure."""
+
+    def test_rules_dir_exists(self) -> None:
+        """Bundled rules directory should exist."""
+        rules_dir = _get_rules_dir()
+        assert rules_dir.exists()
+
+    def test_python_rules_file_exists(self) -> None:
+        """Python anti-pattern rules file should be bundled."""
+        rules_dir = _get_rules_dir()
+        assert (rules_dir / "python_test_anti_patterns.yml").exists()
+
+    def test_js_rules_file_exists(self) -> None:
+        """JS/TS anti-pattern rules file should be bundled."""
+        rules_dir = _get_rules_dir()
+        assert (rules_dir / "js_test_anti_patterns.yml").exists()
+
+    def test_unsupported_language(self) -> None:
+        """Should return error for unsupported language."""
+        result = _run_semgrep_rules(".", "rust")
+        assert "unsupported" in result.lower() or "error" in result.lower()
+
+    @patch("shutil.which", return_value=None)
+    def test_semgrep_not_installed(self, mock_which: MagicMock) -> None:
+        """Should return install instructions when semgrep not found."""
+        result = _run_semgrep_rules(".", "python")
+        assert "not found" in result.lower() or "install" in result.lower()

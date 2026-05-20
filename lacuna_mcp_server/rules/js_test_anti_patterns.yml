@@ -1,0 +1,65 @@
+rules:
+  - id: lacuna-js-settimeout-in-test
+    pattern-either:
+      - pattern: setTimeout($FN, $MS)
+      - pattern: await new Promise(resolve => setTimeout(resolve, $MS))
+    message: >
+      Hardcoded setTimeout in test. Use fake timers (jest.useFakeTimers)
+      or waitFor utilities instead.
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata:
+      gap_type: brittle
+      pattern_type: timing_assumption
+      category: test-quality
+
+  - id: lacuna-js-real-fetch
+    pattern-either:
+      - pattern: fetch(...)
+      - pattern: await fetch(...)
+    message: >
+      Real fetch call in test. Use msw (Mock Service Worker), nock,
+      or jest.mock to stub network calls.
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata:
+      gap_type: brittle
+      pattern_type: real_http_call
+      category: test-quality
+
+  - id: lacuna-js-real-axios
+    pattern-either:
+      - pattern: axios.get(...)
+      - pattern: axios.post(...)
+      - pattern: axios.put(...)
+      - pattern: axios.delete(...)
+      - pattern: axios(...)
+    message: >
+      Real axios call in test. Use axios-mock-adapter or msw
+      to stub network calls.
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata:
+      gap_type: brittle
+      pattern_type: real_http_call
+      category: test-quality
+
+  - id: lacuna-js-no-assertion
+    patterns:
+      - pattern: |
+          it($DESC, $FN)
+      - pattern-not: |
+          it($DESC, function(...) { ... expect(...) ... })
+      - pattern-not: |
+          it($DESC, () => { ... expect(...) ... })
+      - pattern-not: |
+          it($DESC, async () => { ... expect(...) ... })
+    message: >
+      Test has no expect() assertion. A test without assertions
+      only proves the code doesn't throw.
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata:
+      gap_type: weak
+      pattern_type: missing_assertion
+      category: test-quality

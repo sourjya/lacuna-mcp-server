@@ -1,0 +1,145 @@
+rules:
+  - id: lacuna-hardcoded-sleep
+    patterns:
+      - pattern: time.sleep($X)
+    message: >
+      Hardcoded sleep in test. Use polling, event-based waits, or
+      tenacity retry instead of fixed delays.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: timing_assumption
+      category: test-quality
+
+  - id: lacuna-asyncio-sleep-literal
+    patterns:
+      - pattern: await asyncio.sleep($X)
+      - metavariable-comparison:
+          metavariable: $X
+          comparison: $X > 0
+    message: >
+      Hardcoded asyncio.sleep in test. Use async polling or
+      asyncio.wait_for with a condition instead.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: timing_assumption
+      category: test-quality
+
+  - id: lacuna-real-http-requests
+    pattern-either:
+      - pattern: requests.get(...)
+      - pattern: requests.post(...)
+      - pattern: requests.put(...)
+      - pattern: requests.delete(...)
+      - pattern: requests.patch(...)
+    message: >
+      Real HTTP call in test. Use responses, httpretty, or
+      unittest.mock to stub network calls.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: real_http_call
+      category: test-quality
+
+  - id: lacuna-real-httpx
+    pattern-either:
+      - pattern: httpx.get(...)
+      - pattern: httpx.post(...)
+      - pattern: httpx.Client(...)
+      - pattern: httpx.AsyncClient(...)
+    message: >
+      Real httpx call in test. Use httpx.MockTransport or
+      respx for stubbing.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: real_http_call
+      category: test-quality
+
+  - id: lacuna-subprocess-in-test
+    pattern-either:
+      - pattern: subprocess.run(...)
+      - pattern: subprocess.call(...)
+      - pattern: subprocess.Popen(...)
+      - pattern: os.system(...)
+    message: >
+      Subprocess call in test. Tests should not depend on external
+      processes. Mock subprocess or use in-process alternatives.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: subprocess_call
+      category: test-quality
+
+  - id: lacuna-no-assertion
+    patterns:
+      - pattern: |
+          def $FUNC(...):
+              ...
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: ^test_
+      - pattern-not: |
+          def $FUNC(...):
+              ...
+              assert ...
+      - pattern-not: |
+          def $FUNC(...):
+              ...
+              pytest.raises(...)
+    message: >
+      Test function has no assertion. A test without assertions
+      provides no value - it only proves the code doesn't crash.
+    severity: ERROR
+    languages: [python]
+    metadata:
+      gap_type: weak
+      pattern_type: missing_assertion
+      category: test-quality
+
+  - id: lacuna-shared-mutable-state
+    patterns:
+      - pattern: |
+          $VAR = []
+          ...
+          def $FUNC(...):
+              ...
+              $VAR.append(...)
+      - metavariable-regex:
+          metavariable: $FUNC
+          regex: ^test_
+    message: >
+      Module-level mutable state shared between tests. Use fixtures
+      with function scope to isolate test state.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: shared_mutable_state
+      category: test-quality
+
+  - id: lacuna-fixed-retry-count
+    patterns:
+      - pattern: |
+          for $I in range($N):
+              ...
+              try:
+                  ...
+                  break
+              except ...:
+                  ...
+    message: >
+      Fixed retry loop in test. Use tenacity or a polling helper
+      with exponential backoff instead of manual retry loops.
+    severity: WARNING
+    languages: [python]
+    metadata:
+      gap_type: brittle
+      pattern_type: fixed_retry
+      category: test-quality

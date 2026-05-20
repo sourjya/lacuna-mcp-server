@@ -123,6 +123,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `classify_test_by_ast` - Classify test size/level by import analysis
 - `build_ast_test_map` - Map tests to source via import resolution
 - `detect_test_anti_patterns` - Find sleeps, real HTTP, subprocess in tests
+- `run_semgrep_rules` - Run bundled Semgrep rules against test files
 
 ## Phase 8: Scoring
 

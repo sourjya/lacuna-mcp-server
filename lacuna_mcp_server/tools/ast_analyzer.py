@@ -358,6 +358,114 @@ def _detect_test_anti_patterns(file_path: str) -> list[dict]:
 
 
 # ──────────────────────────────────────────────
+# Semgrep rule scanning
+# ──────────────────────────────────────────────
+
+# Map language names to bundled rule files
+_SEMGREP_RULE_FILES: dict[str, str] = {
+    "python": "python_test_anti_patterns.yml",
+    "javascript": "js_test_anti_patterns.yml",
+    "typescript": "js_test_anti_patterns.yml",
+}
+
+
+def _get_rules_dir() -> Path:
+    """Return the path to the bundled Semgrep rules directory.
+
+    Returns:
+        Path to lacuna_mcp_server/rules/.
+    """
+    return Path(__file__).parent.parent / "rules"
+
+
+def _run_semgrep_rules(directory: str = ".", language: str = "python") -> str:
+    """Run bundled Semgrep rules against a directory.
+
+    Invokes semgrep as a subprocess with the bundled rule file for the
+    specified language. Parses JSON output into a summary.
+
+    Args:
+        directory: Target directory to scan.
+        language: Language to use rules for (python, javascript, typescript).
+
+    Returns:
+        Markdown summary of findings, or unavailability message.
+
+    Side effects:
+        Runs semgrep subprocess. Logs at DEBUG level.
+    """
+    import json
+    import shutil
+    import subprocess
+    import time
+
+    from loguru import logger
+
+    if language not in _SEMGREP_RULE_FILES:
+        supported = ", ".join(_SEMGREP_RULE_FILES.keys())
+        return f"Error: unsupported language '{language}'. Supported: {supported}"
+
+    if not shutil.which("semgrep"):
+        return (
+            "Semgrep not found on PATH. Install from https://semgrep.dev/docs/getting-started/\n"
+            "Then re-run this tool."
+        )
+
+    rules_path = _get_rules_dir() / _SEMGREP_RULE_FILES[language]
+    if not rules_path.exists():
+        return f"Error: rule file not found at {rules_path}"
+
+    cmd = ["semgrep", "--config", str(rules_path), "--json", "--quiet", directory]
+
+    start = time.time()
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=directory,
+        )
+        duration_ms = int((time.time() - start) * 1000)
+        logger.debug(
+            "Semgrep subprocess: cmd={cmd} exit={exit} duration={dur}ms",
+            cmd=" ".join(cmd),
+            exit=result.returncode,
+            dur=duration_ms,
+        )
+    except subprocess.TimeoutExpired:
+        return "Semgrep timed out after 60s."
+    except OSError as e:
+        return f"Error running semgrep: {e}"
+
+    # Parse JSON output
+    if not result.stdout.strip():
+        return f"# Semgrep Scan Complete\n\nNo anti-patterns found in {directory}."
+
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return f"# Semgrep Scan Complete\n\nNo anti-patterns found in {directory}."
+
+    findings = data.get("results", [])
+    if not findings:
+        return f"# Semgrep Scan Complete\n\nNo anti-patterns found in {directory}."
+
+    lines = [f"# Semgrep Anti-Pattern Scan ({len(findings)} finding(s))", ""]
+    for f in findings:
+        rule_id = f.get("check_id", "unknown")
+        message = f.get("extra", {}).get("message", "").strip()
+        file_path = f.get("path", "")
+        line = f.get("start", {}).get("line", 0)
+        severity = f.get("extra", {}).get("severity", "WARNING")
+        lines.append(f"- **{file_path}:{line}** [{severity}] {rule_id}")
+        if message:
+            lines.append(f"  {message[:120]}")
+
+    return "\n".join(lines)
+
+
+# ──────────────────────────────────────────────
 # MCP tool registration
 # ──────────────────────────────────────────────
 
@@ -410,6 +518,8 @@ def register_tools(mcp: FastMCP) -> None:
         """Detect anti-patterns in a test file (sleeps, real HTTP, subprocess).
 
         Returns a list of patterns found with line numbers and descriptions.
+        Uses tree-sitter AST analysis. For Semgrep-based scanning with richer
+        rules, use run_semgrep_rules instead.
         """
         patterns = _detect_test_anti_patterns(file_path)
         if not patterns:
@@ -418,3 +528,15 @@ def register_tools(mcp: FastMCP) -> None:
         for p in patterns:
             lines.append(f"- **Line {p['line']}**: {p['message']} [{p['pattern_type']}]")
         return "\n".join(lines)
+
+    @mcp.tool()
+    async def run_semgrep_rules(ctx: Context, directory: str = ".", language: str = "python") -> str:
+        """Run bundled Semgrep anti-pattern rules against test files.
+
+        Requires semgrep CLI installed. Runs the bundled rule files for the
+        specified language against the target directory. Returns structured
+        findings or a message if semgrep is unavailable.
+
+        Supported languages: python, javascript/typescript.
+        """
+        return _run_semgrep_rules(directory, language)

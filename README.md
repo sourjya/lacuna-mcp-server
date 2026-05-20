@@ -282,7 +282,7 @@ Format is auto-detected from file content, not extension.
 
 **Run Comparison**: `load_previous_findings`, `compare_runs`
 
-**AST Analysis** *(optional — requires `[ast]` extras)*: `classify_test_by_ast`, `build_ast_test_map`, `detect_test_anti_patterns`
+**AST Analysis** *(optional — requires `[ast]` extras)*: `classify_test_by_ast`, `build_ast_test_map`, `detect_test_anti_patterns`, `run_semgrep_rules`
 
 </details>
 
