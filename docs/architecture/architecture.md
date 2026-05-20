@@ -46,6 +46,7 @@ graph TD
         SM[suggest_mode.py]
         AM[apply_mode.py]
         DR[diff_between_runs.py]
+        AA[ast_analyzer.py]
     end
 
     subgraph utils/
@@ -55,6 +56,11 @@ graph TD
         IG[id_generator.py]
         FS[finding_store.py]
         TS[test_skeleton.py]
+    end
+
+    subgraph rules/
+        PY_RULES[python_test_anti_patterns.yml]
+        JS_RULES[js_test_anti_patterns.yml]
     end
 
     subgraph validation/
@@ -95,12 +101,12 @@ graph TD
 |-------|--------|-------|-------------|
 | 1 | project_context.py | 5 | Detect languages, test runners, CI. Lock scope. |
 | 2 | test_inventory.py | 7 | Scan and classify all source/test files. |
-| 3 | coverage_analyzer.py | 2 | Map tests to source files via naming conventions. |
+| 3 | coverage_analyzer.py | 6 | Map tests to source, per-test coverage ingestion. |
 | 4 | coverage_analyzer.py | 4 | Parse coverage reports (Cobertura XML, LCOV). |
-| 5 | gap_detector.py | 8 | Classify gaps using R-QPS framework. |
-| 6 | deep_checks.py | 5 | Mutation, flakiness, perf, fuzz, isolation analysis. |
-| 7 | ci_auditor.py | 3 | Audit CI config for testing anti-patterns. |
-| 8 | scoring_engine.py + remediation_planner.py + exporter | 8 | Score, plan, export. |
+| 5 | gap_detector.py + ast_analyzer.py | 11 | Classify gaps using R-QPS, AST analysis. |
+| 6 | deep_checks.py | 9 | Mutation, flakiness, perf, fuzz analysis + guidance. |
+| 7 | ci_auditor.py | 4 | Audit CI config, run external linters. |
+| 8 | scoring_engine.py + remediation_planner.py + exporter | 11 | Score with modifiers, plan, export. |
 
 ## Data Flow
 
@@ -163,13 +169,15 @@ graph LR
     subgraph "Module-Level Global State"
         A[project_context.py<br/>_project_context]
         B[test_inventory.py<br/>_test_entries<br/>_source_entries<br/>_inventory_summary]
-        C[coverage_analyzer.py<br/>_file_coverages<br/>_test_to_source_map<br/>_source_to_test_map]
+        C[coverage_analyzer.py<br/>_file_coverages<br/>_test_to_source_map<br/>_source_to_test_map<br/>_per_test_data<br/>_file_to_tests]
         D[gap_detector.py<br/>FindingStore TG-]
         E[deep_checks.py<br/>FindingStore DC-]
         F[ci_auditor.py<br/>FindingStore CI-]
         G[scoring_engine.py<br/>_weights]
         H[remediation_planner.py<br/>_assumptions]
         I[step_orchestrator.py<br/>_current_phase<br/>_phase_completion]
+        J[suggest_mode.py<br/>_suggested_templates]
+        K[diff_between_runs.py<br/>_previous_findings<br/>_run_history]
     end
 
     SC[state_collector.py] -.->|lazy reads| A
@@ -237,15 +245,27 @@ graph TD
 
 ## Scoring Formula
 
-Findings are scored using a weighted formula that produces a 1.0-5.0 priority score. Tier thresholds are centralized as `TIER_NOW_THRESHOLD` and `TIER_NEXT_THRESHOLD` in `scoring_engine.py` - the single source of truth used by scoring, remediation, and export.
+Findings are scored using a weighted formula that produces a 1.0-5.0 priority score. After the base score is computed, context-aware modifiers (+/-0.5) are applied and the result is clamped. Tier thresholds are centralized as `TIER_NOW_THRESHOLD` (3.5) and `TIER_NEXT_THRESHOLD` (2.5) in `scoring_engine.py` - the single source of truth used by scoring, remediation, and export.
 
 ```
-priority_score = 0.30 x risk
-               + 0.20 x usage
-               + 0.15 x complexity
-               + 0.15 x testability
-               + 0.20 x roi
+base_score   = 0.30 x risk
+             + 0.20 x usage
+             + 0.15 x complexity
+             + 0.15 x testability
+             + 0.20 x roi
+
+final_score  = clamp(base_score + sum(modifiers), 1.0, 5.0)
 ```
+
+### Priority Modifiers
+
+| Modifier | Value | Trigger |
+|----------|-------|---------|
+| CHANGED_NO_COV | +0.5 | Changed code with no test coverage |
+| FLAKY_CRITICAL | +0.5 | Associated with flaky/quarantined test |
+| NO_CI_ARTIFACT | +0.5 | No CI artifact for debugging this area |
+| AUTO_GENERATED | -0.5 | Auto-generated, low-risk code |
+| OUT_OF_SCOPE_ARCH | -0.5 | Requires architecture work outside audit scope |
 
 ```mermaid
 graph LR
@@ -263,7 +283,7 @@ graph LR
     T --> SCORE
     I --> SCORE
 
-    SCORE --> NOW[NOW >= 4.0<br/>Fix this sprint]
+    SCORE --> NOW[NOW >= 3.5<br/>Fix this sprint]
     SCORE --> NEXT[NEXT >= 2.5<br/>Schedule next sprint]
     SCORE --> LATER[LATER < 2.5<br/>Backlog]
 
@@ -322,8 +342,25 @@ The JSON report structure:
 ```json
 {
   "run_metadata": {
+    "schema_version": "2.0",
     "timestamp": "2026-04-17T14:30:00Z",
-    "total_findings": 12
+    "total_findings": 12,
+    "audit_mode": "review",
+    "detected_stack": {
+      "languages": ["Python"],
+      "frameworks": ["FastAPI"],
+      "test_runners": ["pytest"],
+      "ci_systems": ["github_actions"]
+    }
+  },
+  "inventory": {
+    "source_roots": ["src/"],
+    "test_roots": ["tests/"],
+    "test_data_dirs": [],
+    "coverage_artifacts": ["coverage.xml"],
+    "ci_files": [".github/workflows/ci.yml"],
+    "benchmark_scripts": [],
+    "fuzz_targets": []
   },
   "findings": [
     {
@@ -332,10 +369,22 @@ The JSON report structure:
       "gap_type": "missing",
       "title": "No test for auth.py",
       "priority_score": 4.2,
+      "modifiers_applied": ["CHANGED_NO_COV"],
       "confidence": "high",
       "evidence": { "files": ["src/auth.py"] },
       "rqps": { "risk": 5, "quadrant": "Q1", "pyramid_level": "unit", "size": "small" }
     }
+  ],
+  "remediation_plan": {
+    "now": [{"id": "TG-001", "title": "No test for auth.py", "score": 4.2, "action": "Create test"}],
+    "next": [],
+    "later": []
+  },
+  "suggested_test_templates": [
+    {"name": "test_auth", "level": "unit", "when_to_use": "missing gap", "template_code": "..."}
+  ],
+  "pr_checklist": [
+    {"item": "TG-001: No test for auth.py", "verified": false, "evidence": ""}
   ],
   "assumptions": ["Coverage reports are from main branch"]
 }

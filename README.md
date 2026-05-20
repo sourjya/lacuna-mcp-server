@@ -311,8 +311,9 @@ See [docs/architecture/architecture.md](docs/architecture/architecture.md) for d
 
 The codebase is organized as:
 - `models/` - 4 Pydantic model files (project, inventory, finding, coverage)
-- `tools/` - 14 tool modules following the `register_tools(mcp)` pattern
+- `tools/` - 15 tool modules following the `register_tools(mcp)` pattern
 - `utils/` - 6 shared utilities (file ops, state collection, export, ID generation, finding store, test skeleton)
+- `rules/` - Bundled Semgrep YAML rules for anti-pattern detection
 - `validation/` - instruction validator for tool/docs drift detection
 
 ## License
