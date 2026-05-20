@@ -247,7 +247,7 @@ Use `compare_runs` to diff findings between audit runs - see what's new, what's 
 
 Format is auto-detected from file content, not extension.
 
-## 70 Tools
+## 76 Tools
 
 <details>
 <summary>Full tool list</summary>
@@ -268,7 +268,7 @@ Format is auto-detected from file content, not extension.
 
 **Scoring**: `score_all_findings`, `get_scoring_weights`, `set_scoring_weights`, `add_modifier_to_finding`, `remove_modifier_from_finding`, `list_priority_modifiers`
 
-**Deep Checks**: `analyze_mutation_gaps`, `analyze_flakiness`, `analyze_performance_gaps`, `analyze_fuzz_property_gaps`, `analyze_data_env_isolation`
+**Deep Checks**: `analyze_mutation_gaps`, `analyze_flakiness`, `analyze_performance_gaps`, `analyze_fuzz_property_gaps`, `analyze_data_env_isolation`, `get_mutation_testing_commands`, `get_benchmark_commands`, `get_fuzz_testing_commands`, `get_flakiness_fix_guidance`
 
 **CI Audit**: `audit_ci_config`, `lint_ci_config`, `list_ci_findings`, `get_ci_summary`
 
@@ -280,7 +280,7 @@ Format is auto-detected from file content, not extension.
 
 **Apply Mode**: `get_apply_plan`, `apply_test_skeleton`
 
-**Run Comparison**: `load_previous_findings`, `compare_runs`
+**Run Comparison**: `load_previous_findings`, `compare_runs`, `load_run_history`, `get_trend_report`
 
 **AST Analysis** *(optional — requires `[ast]` extras)*: `classify_test_by_ast`, `build_ast_test_map`, `detect_test_anti_patterns`, `run_semgrep_rules`
 
@@ -295,7 +295,7 @@ uv sync
 # Install with AST analysis support (tree-sitter)
 uv sync --extra ast
 
-# Run tests (370 tests)
+# Run tests (411 tests)
 uv run pytest -v
 
 # Lint

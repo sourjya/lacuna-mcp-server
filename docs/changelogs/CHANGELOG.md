@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.3.1 — 2026-05-21
+
+### New Features
+
+- **Mutation testing guidance** (`get_mutation_testing_commands`): Language-specific install/run/report commands for mutmut, Stryker, PIT, Stryker.NET, Infection
+- **Benchmark guidance** (`get_benchmark_commands`): Commands for pytest-benchmark, vitest bench, JMH, go test -bench, criterion
+- **Fuzz/property testing guidance** (`get_fuzz_testing_commands`): Setup for Hypothesis, fast-check, jqwik, go test -fuzz, cargo-fuzz, libFuzzer with examples
+- **Flakiness fix guidance** (`get_flakiness_fix_guidance`): Root-cause-specific remediation based on Luo et al. taxonomy (timing, concurrency, shared_state, network, ordering)
+- **Run trend tracking** (`load_run_history`, `get_trend_report`): Multi-run analysis with velocity assessment, gap type distribution, persistent findings
+- **Incidental coverage detection**: `detect_gaps` now flags files covered only by non-targeting tests as WEAK findings
+- **Export templates**: `suggested_test_templates` now populated in export JSON when suggest mode is used
+- **Semgrep rules**: 12 bundled anti-pattern rules (8 Python, 4 JS/TS) with `run_semgrep_rules` tool
+
+### Stats
+
+- 76 tools (was 70), 411 tests (was 370)
+
 ## v0.3.0 — 2026-05-20
 
 ### Breaking Changes
