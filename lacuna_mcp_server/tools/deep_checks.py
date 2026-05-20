@@ -644,6 +644,78 @@ def _get_fuzz_testing_commands() -> str:
 
 
 # ──────────────────────────────────────────────
+# Flakiness fix guidance
+# Based on Luo et al. (FSE 2014) root-cause taxonomy
+# ──────────────────────────────────────────────
+
+_FLAKINESS_FIXES: dict[str, dict[str, str]] = {
+    "timing": {
+        "cause": "Hardcoded sleeps or fixed timeouts",
+        "fix": "Replace time.sleep() with polling/retry utilities that wait for a condition",
+        "tools": "tenacity (Python), waitFor (Testing Library), Eventually (Go)",
+        "example": "Use `tenacity.retry(wait=wait_fixed(0.1), stop=stop_after_delay(5))` or `await waitFor(() => expect(el).toBeVisible())`", # noqa: E501
+    },
+    "concurrency": {
+        "cause": "Race conditions, atomicity violations, deadlocks",
+        "fix": "Isolate shared resources per test, use locks or single-threaded test execution",
+        "tools": "pytest-xdist with --forked, Jest --runInBand, synchronized test fixtures",
+        "example": "Run flaky concurrent tests with `pytest -n0` (single process) to confirm the race, then add proper synchronization", # noqa: E501
+    },
+    "shared_state": {
+        "cause": "Module-level mutable state, database pollution, file system leftovers",
+        "fix": "Use function-scoped fixtures, tmp_path, database transactions with rollback",
+        "tools": "pytest fixtures (scope=function), Jest beforeEach, Testcontainers",
+        "example": "Wrap each test in a DB transaction: `@pytest.fixture(autouse=True) def db_session(db): with db.begin(): yield; db.rollback()`", # noqa: E501
+    },
+    "network": {
+        "cause": "Real HTTP calls to external services that may be slow or unavailable",
+        "fix": "Mock all external network calls; use recorded responses for integration tests",
+        "tools": "responses/httpretty (Python), msw/nock (JS), WireMock (Java)",
+        "example": "Use `@responses.activate` decorator and `responses.add(responses.GET, url, json={...})` to stub HTTP", # noqa: E501
+    },
+    "ordering": {
+        "cause": "Tests depend on execution order or state from previous tests",
+        "fix": "Make each test fully independent; reset all state in setup/teardown",
+        "tools": "pytest-randomly (randomize order to detect), pytest --forked (isolate)",
+        "example": "Run `pytest -p randomly` to randomize order. If tests fail, they have ordering dependencies to fix.", # noqa: E501
+    },
+}
+
+
+def _get_flakiness_fix_guidance(category: str = "") -> str:
+    """Get root-cause-specific remediation advice for flaky tests.
+
+    Based on the Luo et al. (FSE 2014) taxonomy of flaky test root causes.
+
+    Args:
+        category: Specific flakiness category (timing, concurrency, shared_state,
+            network, ordering). Empty string returns all categories.
+
+    Returns:
+        Markdown with cause, fix, tools, and example for the category.
+    """
+    if category and category not in _FLAKINESS_FIXES:
+        valid = ", ".join(_FLAKINESS_FIXES.keys())
+        return f"Category '{category}' not recognized. Valid categories: {valid}"
+
+    categories = [category] if category else list(_FLAKINESS_FIXES.keys())
+
+    lines = ["# Flakiness Fix Guidance", ""]
+
+    for cat in categories:
+        info = _FLAKINESS_FIXES[cat]
+        lines.append(f"## {cat.replace('_', ' ').title()}")
+        lines.append("")
+        lines.append(f"**Root cause**: {info['cause']}")
+        lines.append(f"**Fix**: {info['fix']}")
+        lines.append(f"**Tools**: {info['tools']}")
+        lines.append(f"**Example**: {info['example']}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+# ──────────────────────────────────────────────
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -740,3 +812,13 @@ def register_tools(mcp: FastMCP) -> None:
         go test -fuzz (Go), cargo-fuzz (Rust), or libFuzzer (C++).
         """
         return _get_fuzz_testing_commands()
+
+    @mcp.tool()
+    async def get_flakiness_fix_guidance(ctx: Context, category: str = "") -> str:
+        """Get root-cause-specific remediation advice for flaky tests.
+
+        Categories: timing, concurrency, shared_state, network, ordering.
+        Leave empty to get guidance for all categories.
+        Based on Luo et al. (FSE 2014) flaky test root-cause taxonomy.
+        """
+        return _get_flakiness_fix_guidance(category)

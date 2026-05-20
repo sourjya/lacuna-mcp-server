@@ -144,6 +144,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `get_mutation_testing_commands` - Get language-specific mutation testing commands
 - `get_benchmark_commands` - Get language-specific performance benchmark commands
 - `get_fuzz_testing_commands` - Get language-specific fuzz/property testing guidance
+- `get_flakiness_fix_guidance` - Get root-cause-specific flakiness remediation advice
 
 ## Phase 7: CI Audit
 
