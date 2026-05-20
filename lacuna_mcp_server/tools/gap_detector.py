@@ -271,6 +271,7 @@ def _detect_gaps() -> str:
     _detect_unmapped_sources()
     _detect_low_coverage()
     _detect_weak_branch_coverage()
+    _detect_incidental_coverage()
 
     new_count = len(_findings) - count_before
     return f"# Gap Detection Complete\n\nDetected {new_count} new finding(s). Total: {len(_findings)}."
@@ -365,6 +366,58 @@ def _detect_weak_branch_coverage() -> None:
                 confidence="medium",
                 recommended_action="Add branch/path coverage tests",
                 evidence_files=[fc.file_path],
+            )
+
+
+# ──────────────────────────────────────────────
+# Incidental coverage detection (per-test data)
+# ──────────────────────────────────────────────
+
+
+def _detect_incidental_coverage() -> None:
+    """Create WEAK findings for files covered only by non-targeting tests.
+
+    Uses per-test coverage data (from coverage.py with show_contexts) to
+    identify files where all covering tests are unrelated - meaning the
+    coverage is incidental (side effect of testing something else).
+
+    A file is incidentally covered if:
+    1. Per-test data exists for it (_file_to_tests has entries)
+    2. None of the covering tests target it by name (no stem match)
+
+    This is a stronger signal than "unmapped" because the file IS executed,
+    but no test intentionally validates its behavior.
+
+    Side effects:
+        Reads from coverage_analyzer._file_to_tests (cross-module state).
+        Adds WEAK findings to _findings. Skips if no per-test data loaded.
+    """
+    from pathlib import Path as _Path
+
+    from lacuna_mcp_server.tools.coverage_analyzer import _file_to_tests
+
+    # Skip entirely if no per-test data has been ingested
+    if not _file_to_tests:
+        return
+
+    for file_path, tests in _file_to_tests.items():
+        stem = _Path(file_path).stem  # e.g., "db" from "src/db.py"
+        # Check if any covering test targets this file by name
+        has_targeted_test = any(stem in t for t in tests)
+        if not has_targeted_test:
+            covering_preview = ", ".join(tests[:3])
+            _add_finding(
+                category="unit",
+                title=f"Incidental coverage: {file_path}",
+                summary=(
+                    f"File is covered only by unrelated tests ({covering_preview}). "
+                    f"Coverage is incidental - no test intentionally validates this code."
+                ),
+                gap_type="weak",
+                risk=2,
+                confidence="medium",
+                recommended_action=f"Add a dedicated test file targeting {file_path}",
+                evidence_files=[file_path],
             )
 
 

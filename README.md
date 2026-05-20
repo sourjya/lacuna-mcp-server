@@ -247,7 +247,7 @@ Use `compare_runs` to diff findings between audit runs - see what's new, what's 
 
 Format is auto-detected from file content, not extension.
 
-## 69 Tools
+## 70 Tools
 
 <details>
 <summary>Full tool list</summary>
