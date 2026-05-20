@@ -28,6 +28,11 @@ from mcp.server.fastmcp import Context, FastMCP
 # Core logic
 # ──────────────────────────────────────────────
 
+# Accumulated templates from suggest_test_skeleton calls.
+# Each entry is a dict with: name, level, when_to_use, template_code.
+# Populated during suggest mode, exported in the audit report.
+_suggested_templates: list[dict[str, str]] = []
+
 
 def _suggest_test_skeleton(finding_id: str) -> str:
     """Draft a test skeleton for a specific finding.
@@ -82,6 +87,14 @@ def _suggest_test_skeleton(finding_id: str) -> str:
     lines.append(f"```{lang_tag}")
     lines.append(code)
     lines.append("```")
+
+    # Accumulate template for export
+    _suggested_templates.append({
+        "name": f"test_{stem}",
+        "level": f.category.value,
+        "when_to_use": f"{f.gap_type.value} gap: {f.title}",
+        "template_code": code,
+    })
 
     return "\n".join(lines)
 
@@ -227,6 +240,11 @@ def _suggest_ci_improvements() -> str:
 
 # ──────────────────────────────────────────────
 # MCP tool registration
+def _clear_suggestions() -> None:
+    """Reset accumulated suggested templates."""
+    _suggested_templates.clear()
+
+
 # ──────────────────────────────────────────────
 
 

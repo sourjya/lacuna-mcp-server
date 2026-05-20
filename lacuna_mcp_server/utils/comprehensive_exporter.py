@@ -90,6 +90,7 @@ def _export_audit_report(base_path: str) -> str:
         TIER_NOW_THRESHOLD,
         classify_tier,
     )
+    from lacuna_mcp_server.tools.suggest_mode import _suggested_templates
 
     lacuna_dir = ensure_lacuna_dir(base_path)
     ts = _timestamp()
@@ -156,6 +157,7 @@ def _export_audit_report(base_path: str) -> str:
         "inventory": inventory,
         "findings": findings_data,
         "remediation_plan": remediation_plan,
+        "suggested_test_templates": _suggested_templates,
         "pr_checklist": pr_checklist,
         "assumptions": _assumptions,
     }

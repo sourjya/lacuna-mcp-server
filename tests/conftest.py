@@ -24,6 +24,7 @@ def _clear_all_state() -> None:
     from lacuna_mcp_server.tools.remediation_planner import _clear_remediation
     from lacuna_mcp_server.tools.scoring_engine import _reset_weights
     from lacuna_mcp_server.tools.step_orchestrator import _reset_orchestrator
+    from lacuna_mcp_server.tools.suggest_mode import _clear_suggestions
     from lacuna_mcp_server.tools.test_inventory import _clear_inventory
 
     _clear_project_context()
@@ -34,6 +35,7 @@ def _clear_all_state() -> None:
     _clear_ci_findings()
     _clear_remediation()
     _clear_previous_findings()
+    _clear_suggestions()
     _reset_weights()
     _reset_orchestrator()
 
