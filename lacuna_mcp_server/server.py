@@ -20,6 +20,7 @@ from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
 from lacuna_mcp_server.tools import apply_mode as apply_mode_mod
+from lacuna_mcp_server.tools import ast_analyzer as ast_analyzer_mod
 from lacuna_mcp_server.tools import audit_plan as audit_plan_mod
 from lacuna_mcp_server.tools import ci_auditor as ci_auditor_mod
 from lacuna_mcp_server.tools import coverage_analyzer as coverage_analyzer_mod
@@ -117,6 +118,12 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `list_findings` - List findings with filters
 - `clear_findings` - Reset all findings
 
+## AST Analysis (optional - requires `ast` extras)
+
+- `classify_test_by_ast` - Classify test size/level by import analysis
+- `build_ast_test_map` - Map tests to source via import resolution
+- `detect_test_anti_patterns` - Find sleeps, real HTTP, subprocess in tests
+
 ## Phase 8: Scoring
 
 - `score_all_findings` - Apply priority scoring formula to all findings
@@ -205,6 +212,7 @@ TOOL_MODULES: list[ModuleType] = [
     suggest_mode_mod,
     apply_mode_mod,
     diff_runs_mod,
+    ast_analyzer_mod,
 ]
 
 for module in TOOL_MODULES:
