@@ -81,8 +81,15 @@ def _export_audit_report(base_path: str) -> str:
     """
     # Deferred imports to avoid circular dependencies - gap_detector and
     # remediation_planner may import from utils/ during their initialization.
+    from lacuna_mcp_server.tools import test_inventory as inv_mod
     from lacuna_mcp_server.tools.gap_detector import _findings
+    from lacuna_mcp_server.tools.project_context import _project_context
     from lacuna_mcp_server.tools.remediation_planner import _assumptions
+    from lacuna_mcp_server.tools.scoring_engine import (
+        TIER_NEXT_THRESHOLD,
+        TIER_NOW_THRESHOLD,
+        classify_tier,
+    )
 
     lacuna_dir = ensure_lacuna_dir(base_path)
     ts = _timestamp()
@@ -93,12 +100,63 @@ def _export_audit_report(base_path: str) -> str:
     for f in sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True):
         findings_data.append(f.model_dump(mode="json"))
 
+    # Detected stack from project context
+    detected_stack = {
+        "languages": [lang.value for lang in _project_context.languages] if _project_context.languages else [],
+        "frameworks": list(_project_context.frameworks) if _project_context.frameworks else [],
+        "test_runners": [tr.value for tr in _project_context.test_runners] if _project_context.test_runners else [],
+        "ci_systems": [_project_context.ci_system.value] if _project_context.ci_system else [],
+    }
+
+    # Inventory section from scan results
+    inventory = {
+        "source_roots": inv_mod._inventory_summary.source_roots,
+        "test_roots": inv_mod._inventory_summary.test_roots,
+        "test_data_dirs": inv_mod._inventory_summary.test_data_dirs,
+        "coverage_artifacts": inv_mod._inventory_summary.coverage_artifacts,
+        "ci_files": inv_mod._inventory_summary.ci_files,
+        "benchmark_scripts": inv_mod._inventory_summary.benchmark_files,
+        "fuzz_targets": inv_mod._inventory_summary.fuzz_targets,
+    }
+
+    # Remediation plan - tier findings into now/next/later
+    sorted_f = sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True)
+    now_findings = [f for f in sorted_f if f.priority_score >= TIER_NOW_THRESHOLD]
+    next_findings = [
+        f for f in sorted_f if TIER_NEXT_THRESHOLD <= f.priority_score < TIER_NOW_THRESHOLD
+    ]
+    later_findings = [f for f in sorted_f if f.priority_score < TIER_NEXT_THRESHOLD]
+
+    def _tier_entry(f):  # noqa: ANN001, ANN202
+        return {"id": f.id, "title": f.title, "score": f.priority_score, "action": f.recommended_action}
+
+    remediation_plan = {
+        "now": [_tier_entry(f) for f in now_findings],
+        "next": [_tier_entry(f) for f in next_findings],
+        "later": [_tier_entry(f) for f in later_findings],
+    }
+
+    # PR checklist - items from NOW and NEXT tier findings
+    pr_checklist = []
+    for f in sorted_f:
+        if f.priority_score >= TIER_NEXT_THRESHOLD:
+            pr_checklist.append({"item": f"{f.id}: {f.title}", "verified": False, "evidence": ""})
+
+    # Audit mode from project context
+    audit_mode = _project_context.audit_mode.value if _project_context.audit_mode else "review"
+
     report = {
         "run_metadata": {
+            "schema_version": "2.0",
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "total_findings": len(_findings),
+            "audit_mode": audit_mode,
+            "detected_stack": detected_stack,
         },
+        "inventory": inventory,
         "findings": findings_data,
+        "remediation_plan": remediation_plan,
+        "pr_checklist": pr_checklist,
         "assumptions": _assumptions,
     }
 
@@ -117,8 +175,6 @@ def _export_audit_report(base_path: str) -> str:
         "",
     ]
     for f in sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True):
-        from lacuna_mcp_server.tools.scoring_engine import classify_tier
-
         tier = classify_tier(f.priority_score)
         md_lines.append(f"### {f.id}: {f.title} [{tier}]")
         md_lines.append(f"- **Category**: {f.category.value}")
