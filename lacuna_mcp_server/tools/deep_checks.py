@@ -559,6 +559,91 @@ def _get_benchmark_commands(target_function: str = "") -> str:
 
 
 # ──────────────────────────────────────────────
+# Fuzz/property testing guidance
+# ──────────────────────────────────────────────
+
+_FUZZ_TOOLS: dict[str, dict[str, str]] = {
+    "Python": {
+        "tool": "Hypothesis",
+        "install": "pip install hypothesis",
+        "example": "from hypothesis import given, strategies as st\n\n@given(st.text())\ndef test_parse(input_str):\n    # Property: parse should never crash\n    result = parse(input_str)\n    assert result is not None or result is None", # noqa: E501
+        "docs": "https://hypothesis.readthedocs.io/",
+    },
+    "JavaScript": {
+        "tool": "fast-check",
+        "install": "npm install -D fast-check",
+        "example": "import fc from 'fast-check';\n\ntest('parse never crashes', () => {\n  fc.assert(fc.property(fc.string(), (s) => {\n    expect(() => parse(s)).not.toThrow();\n  }));\n});", # noqa: E501
+        "docs": "https://fast-check.dev/",
+    },
+    "TypeScript": {
+        "tool": "fast-check",
+        "install": "npm install -D fast-check",
+        "example": "import fc from 'fast-check';\n\ntest('parse never crashes', () => {\n  fc.assert(fc.property(fc.string(), (s: string) => {\n    expect(() => parse(s)).not.toThrow();\n  }));\n});", # noqa: E501
+        "docs": "https://fast-check.dev/",
+    },
+    "Java": {
+        "tool": "jqwik",
+        "install": "Add net.jqwik:jqwik to test dependencies",
+        "example": "@Property\nvoid parseNeverCrashes(@ForAll String input) {\n    assertDoesNotThrow(() -> parse(input));\n}", # noqa: E501
+        "docs": "https://jqwik.net/",
+    },
+    "Go": {
+        "tool": "go test -fuzz (built-in)",
+        "install": "Built-in (Go 1.18+, no install needed)",
+        "example": "func FuzzParse(f *testing.F) {\n    f.Add(\"hello\")\n    f.Fuzz(func(t *testing.T, input string) {\n        Parse(input) // should not panic\n    })\n}", # noqa: E501
+        "docs": "https://go.dev/doc/security/fuzz/",
+    },
+    "Rust": {
+        "tool": "cargo-fuzz (libFuzzer)",
+        "install": "cargo install cargo-fuzz",
+        "example": "// In fuzz/fuzz_targets/parse.rs\nfuzz_target!(|data: &[u8]| {\n    if let Ok(s) = std::str::from_utf8(data) {\n        let _ = parse(s);\n    }\n});", # noqa: E501
+        "docs": "https://rust-fuzz.github.io/book/cargo-fuzz.html",
+    },
+    "C++": {
+        "tool": "libFuzzer",
+        "install": "Compile with -fsanitize=fuzzer (Clang)",
+        "example": "extern \"C\" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {\n    std::string input(reinterpret_cast<const char*>(data), size);\n    parse(input);\n    return 0;\n}", # noqa: E501
+        "docs": "https://llvm.org/docs/LibFuzzer.html",
+    },
+}
+
+
+def _get_fuzz_testing_commands() -> str:
+    """Generate language-specific fuzz/property testing guidance.
+
+    Returns:
+        Markdown with tool, install, example, and docs for each detected language.
+    """
+    from lacuna_mcp_server.tools.project_context import _project_context
+
+    if not _project_context.languages:
+        return "No languages detected. Set project context first."
+
+    lines = ["# Fuzz / Property Testing Commands", ""]
+
+    for lang in _project_context.languages:
+        lang_name = lang.value
+        if lang_name not in _FUZZ_TOOLS:
+            lines.append(f"## {lang_name}")
+            lines.append(f"No fuzz/property testing tool configured for {lang_name}.")
+            lines.append("")
+            continue
+
+        tool = _FUZZ_TOOLS[lang_name]
+        lines.append(f"## {lang_name} — {tool['tool']}")
+        lines.append("")
+        lines.append(f"**Install**: `{tool['install']}`")
+        lines.append("")
+        lines.append("**Example**:")
+        lines.append(f"```\n{tool['example']}\n```")
+        lines.append("")
+        lines.append(f"**Docs**: {tool['docs']}")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
+# ──────────────────────────────────────────────
 
 
 def register_tools(mcp: FastMCP) -> None:
@@ -645,3 +730,13 @@ def register_tools(mcp: FastMCP) -> None:
         based on detected languages. Optionally target a specific function.
         """
         return _get_benchmark_commands(target_function)
+
+    @mcp.tool()
+    async def get_fuzz_testing_commands(ctx: Context) -> str:
+        """Get language-specific fuzz/property testing guidance.
+
+        Returns tool, install command, example code, and documentation
+        links for Hypothesis (Python), fast-check (JS/TS), jqwik (Java),
+        go test -fuzz (Go), cargo-fuzz (Rust), or libFuzzer (C++).
+        """
+        return _get_fuzz_testing_commands()

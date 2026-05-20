@@ -143,6 +143,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `analyze_data_env_isolation` - Check test data/environment isolation
 - `get_mutation_testing_commands` - Get language-specific mutation testing commands
 - `get_benchmark_commands` - Get language-specific performance benchmark commands
+- `get_fuzz_testing_commands` - Get language-specific fuzz/property testing guidance
 
 ## Phase 7: CI Audit
 
