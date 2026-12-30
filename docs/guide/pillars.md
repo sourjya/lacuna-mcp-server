@@ -8,11 +8,11 @@ Every check exists to answer a question. This page groups the checks by the pill
 
 | Pillar | The question it asks | In `lacuna scan` | MCP only | Planned |
 |---|---|:---:|:---:|:---:|
-| **Risk** | If this code broke, how bad would it be, and how likely is it? | 3 | 5 | 2 |
+| **Risk** | If this code broke, how bad would it be, and how likely is it? | 4 | 4 | 2 |
 | **Quadrant** | Which kinds of testing are we not doing? | 1 | 2 | 1 |
 | **Pyramid** | Is the mix of narrow and broad tests affordable? | 1 | 0 | 4 |
-| **Size** | Is each test as isolated as it should be? | 1 | 12 | 1 |
-| **Trust** | If a test failed, would anyone find out? | 7 | 5 | 2 |
+| **Size** | Is each test as isolated as it should be? | 3 | 10 | 1 |
+| **Trust** | If a test failed, would anyone find out? | 8 | 4 | 2 |
 
 A check can serve two pillars, so columns can add up to more than the number of checks.
 
@@ -31,6 +31,7 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | Source file with no test<br>`lacuna-unmapped-source` | missing | Does any test target this file? | Points at code nobody set out to test. Today it matches by file name only, so read it as a lead, not proof. |
 | Line coverage under 50%<br>`lacuna-low-coverage` | weak | Does the suite run most of this file? | Shows code that can break without any test executing it. |
 | High line, low branch coverage<br>`lacuna-weak-branches` | weak | Are the error paths exercised? | Finds happy-path suites, where failures live in the branches nobody took. |
+| Python test with no assertion<br>`lacuna-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 
 ### Risk: Runs only through the MCP server's `full` profile
 
@@ -39,7 +40,6 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | Covered only by unrelated tests<br>`lacuna-incidental-coverage` | weak | Is this file covered on purpose? | Separates deliberate tests from code that merely ran on the way to something else. |
 | High-value file worth mutating<br>`lacuna-mutation-candidate` | weak | Would the tests notice a fault here? | Aims expensive mutation runs at code where a silent fault costs most. |
 | Parser with no fuzz or property test<br>`lacuna-no-fuzz-test` | missing | Has this parser seen hostile input? | Finds edge cases that hand-written examples do not think of. |
-| Python test with no assertion<br>`lacuna-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 | JS test with no assertion<br>`lacuna-js-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 
 ### Risk: Planned, not built
@@ -111,6 +111,8 @@ A check can serve two pillars, so columns can add up to more than the number of 
 
 | Check | Gap | It asks | How it helps |
 |---|---|---|---|
+| Fixed sleep in a test<br>`lacuna-hardcoded-sleep` | brittle | Does this test wait on a clock, not a condition? | Removes the most common cause of flaky tests: waiting a fixed time for async work. |
+| Live HTTP through requests<br>`lacuna-real-http-requests` | brittle | Does this test need the network? | Keeps small tests small, so an outage elsewhere cannot fail your build. |
 | Schema rebuilt for every test<br>`LG-05` | misconfigured | Is setup cost making tests slow? | Keeps integration tests cheap enough to run often. |
 
 ### Size: Runs only through the MCP server's `full` profile
@@ -119,10 +121,8 @@ A check can serve two pillars, so columns can add up to more than the number of 
 |---|---|---|---|
 | Large test that may share state<br>`lacuna-isolation-check` | brittle | Does this large test clean up after itself? | Reduces order-dependent failures in the slowest tests. |
 | Test name suggests timing or retries<br>`lacuna-flaky-test` | brittle | Could this pass and fail on the same code? | Early warning for tests people learn to ignore. Matches names only, so confidence is low. |
-| Fixed sleep in a test<br>`lacuna-hardcoded-sleep` | brittle | Does this test wait on a clock, not a condition? | Removes the most common cause of flaky tests: waiting a fixed time for async work. |
 | Fixed async sleep in a test<br>`lacuna-asyncio-sleep-literal` | brittle | Does this test wait on a clock, not a condition? | Removes the most common cause of flaky tests: waiting a fixed time for async work. |
 | setTimeout in a JS test<br>`lacuna-js-settimeout-in-test` | brittle | Does this test wait on a clock, not a condition? | Removes the most common cause of flaky tests: waiting a fixed time for async work. |
-| Live HTTP through requests<br>`lacuna-real-http-requests` | brittle | Does this test need the network? | Keeps small tests small, so an outage elsewhere cannot fail your build. |
 | Live HTTP through httpx<br>`lacuna-real-httpx` | brittle | Does this test need the network? | Keeps small tests small, so an outage elsewhere cannot fail your build. |
 | Live fetch in a JS test<br>`lacuna-js-real-fetch` | brittle | Does this test need the network? | Keeps small tests small, so an outage elsewhere cannot fail your build. |
 | Live axios in a JS test<br>`lacuna-js-real-axios` | brittle | Does this test need the network? | Keeps small tests small, so an outage elsewhere cannot fail your build. |
@@ -148,6 +148,7 @@ A check can serve two pillars, so columns can add up to more than the number of 
 
 | Check | Gap | It asks | How it helps |
 |---|---|---|---|
+| Python test with no assertion<br>`lacuna-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 | Pipe with no pipefail<br>`LG-01` | misconfigured | Does the gate see the exit code? | Stops a failing check from passing because its output was piped. |
 | Failure swallowed<br>`LG-02` | misconfigured | Can this gate fail at all? | Stops `\|\| true` and hidden output from turning red into green. |
 | Fixture skips when a dependency is down<br>`LG-03` | misconfigured | Did the tests run, or quietly skip? | Prevents a green build in which the integration tests never ran. |
@@ -162,7 +163,6 @@ A check can serve two pillars, so columns can add up to more than the number of 
 |---|---|---|---|
 | Test name suggests timing or retries<br>`lacuna-flaky-test` | brittle | Could this pass and fail on the same code? | Early warning for tests people learn to ignore. Matches names only, so confidence is low. |
 | Fixed retry loop in a test<br>`lacuna-fixed-retry-count` | brittle | Is a retry hiding a real failure? | Stops retries from turning a real fault into a green run. |
-| Python test with no assertion<br>`lacuna-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 | JS test with no assertion<br>`lacuna-js-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 | CI linter reported a problem<br>`lacuna-ci-lint` | misconfigured | Is the pipeline file valid? | Catches broken pipeline config before it runs. |
 

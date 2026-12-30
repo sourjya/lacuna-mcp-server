@@ -172,7 +172,7 @@
    "pillars": [
     "S"
    ],
-   "status": "interactive",
+   "status": "scan",
    "blocking": false,
    "asks": "Does this test wait on a clock, not a condition?",
    "mitigates": "Removes the most common cause of flaky tests: waiting a fixed time for async work."
@@ -208,7 +208,7 @@
    "pillars": [
     "S"
    ],
-   "status": "interactive",
+   "status": "scan",
    "blocking": false,
    "asks": "Does this test need the network?",
    "mitigates": "Keeps small tests small, so an outage elsewhere cannot fail your build."
@@ -294,7 +294,7 @@
     "T",
     "R"
    ],
-   "status": "interactive",
+   "status": "scan",
    "blocking": false,
    "asks": "Can this test ever fail for the right reason?",
    "mitigates": "Finds tests that add coverage and prove nothing."

@@ -523,6 +523,14 @@ def _execute_full_audit(directory: str = ".") -> str:
     lines.append(gap_result)
     lines.append("")
 
+    # Phase 5b: Test-code checks (no assertion, fixed sleep, live HTTP) with
+    # ast, so `lacuna scan --file <test>` gives the hints the Kiro Rails
+    # save hook promises (LCN-9 item 12).
+    from lacuna_mcp_server.tools.test_code_checks import _check_test_code
+    from lacuna_mcp_server.tools.test_inventory import _test_entries
+
+    _check_test_code(directory, [te.file_path for te in _test_entries.values()])
+
     # Phase 7: CI audit (hosted workflow files only). The local gate audit
     # is added later by the scan contract; this is the existing Phase 7.
     ci_result = _audit_ci_config(directory)

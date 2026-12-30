@@ -81,6 +81,7 @@ def _add_finding(
     symbol: str = "",
     blocking: bool = False,
     source: str = "tool",
+    line: int | None = None,
 ) -> str:
     """Create a Finding and store it in _findings.
 
@@ -106,6 +107,7 @@ def _add_finding(
         blocking: True only for deterministic high-confidence rules.
         source: "tool" for detectors (default) or "model" for findings an
             agent adds through the MCP tool; model findings never block.
+        line: 1-based line for the finding's location; defaults to 1.
 
     Returns:
         Confirmation string with the assigned finding ID.
@@ -128,6 +130,7 @@ def _add_finding(
         symbol=symbol,
         blocking=blocking,
         source=source,
+        line=line,
     )
     return f"Added finding {fid}: {title}"
 
