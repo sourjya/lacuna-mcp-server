@@ -8,6 +8,8 @@ without a process.
 Usage:
     lacuna init [DIR]
     lacuna report [DIR] [--output PATH]
+    lacuna impact draft [DIR]
+    lacuna impact init [DIR]
     lacuna scan [DIR] [--changed REF] [--file PATH]
                 [--format hints|json] [--max-hints N]
                 [--baseline FILE] [--update-baseline]
@@ -28,7 +30,7 @@ from lacuna_mcp_server.scan import DEFAULT_MAX_HINTS, run_scan
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser for `lacuna` and its `init`, `scan` and `report` commands."""
+    """Build the argument parser for `lacuna` and its `init`, `scan`, `report` and `impact` commands."""
     parser = argparse.ArgumentParser(prog="lacuna", description="Model-free test-gap scan.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -56,9 +58,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     report = subparsers.add_parser("report", help="Write an HTML trend report from scan history.")
     report.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
-    report.add_argument(
-        "--output", metavar="PATH", help="Report file (default .lacuna/reports/trend.html)."
-    )
+    report.add_argument("--output", metavar="PATH", help="Report file (default .lacuna/reports/trend.html).")
+
+    # R-QPS v2 impact areas (LCN-10 steps 3 and 5, ADR-001 decision 3).
+    impact = subparsers.add_parser("impact", help="Draft or confirm .lacuna/impact.json.")
+    impact_sub = impact.add_subparsers(dest="impact_command", required=True)
+    impact_draft = impact_sub.add_parser("draft", help="Propose an impact level per area from the code.")
+    impact_draft.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
+    impact_init = impact_sub.add_parser("init", help="Confirm impact levels by answering guided questions.")
+    impact_init.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
     return parser
 
 
@@ -92,6 +100,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_report(args.directory, args.output)
         except Exception as exc:  # noqa: BLE001 - CLI boundary: any error is a tool error.
             print(f"lacuna report error: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "impact":
+        try:
+            if args.impact_command == "draft":
+                from lacuna_mcp_server.impact.draft import run_impact_draft
+
+                return run_impact_draft(args.directory)
+            from lacuna_mcp_server.impact.guided import run_impact_init
+
+            return run_impact_init(args.directory)
+        except Exception as exc:  # noqa: BLE001 - CLI boundary: any error is a tool error.
+            print(f"lacuna impact {args.impact_command} error: {exc}", file=sys.stderr)
             return 2
 
     if args.command != "scan":
