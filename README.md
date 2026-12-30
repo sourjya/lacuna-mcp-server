@@ -51,8 +51,8 @@ The scan writes `.lacuna/findings.json` and exits `1` when a new blocking findin
 ## How it works
 
 - **`lacuna scan` CLI:** a deterministic, model-free scan for CI pipelines, git hooks and editors. This is the primary interface. Scan a whole repo, only changed files, or one file.
-- **`lacuna-mcp-server`:** an [MCP server](https://modelcontextprotocol.io/) your AI coding agent uses to read findings (`core` profile, 5 tools) or run a guided 8-phase audit (`full` profile, 79 tools).
-- **Detection rules:** six gap types, local gate rules LG-01 to LG-06, and a priority score on every finding. Each finding carries an R-QPS risk score; the Quadrant, Pyramid and Size tags are not filled in yet. The [rule registry](docs/guide/rules.md) lists every rule with its risk, fix and whether it blocks. [Methodology](docs/guide/methodology.md) explains why each gap type and gate rule exists, and how R-QPS and the weighted score decide what to fix first.
+- **`lacuna-mcp-server`:** an [MCP server](https://modelcontextprotocol.io/) your AI coding agent uses to read findings (`core` profile, 5 tools) or run a guided 8-phase audit (`full` profile, 73 tools).
+- **Detection rules:** six gap types, local gate rules LG-01 to LG-06, and an impact x likelihood tier (NOW, NEXT, CHECK, LATER) on every finding. The [rule registry](docs/guide/rules.md) lists every rule with its risk, fix and whether it blocks. [Methodology](docs/guide/methodology.md) explains why each gap type and gate rule exists, and how R-QPS v2 ranking decides what to fix first.
 
 ## Works with your tool
 
@@ -82,7 +82,7 @@ Lacuna works standalone. When paired with [Kiro Rails](https://github.com/sourjy
 | [Detection rules](docs/guide/rules.md) | Gap types, LG-01 to LG-06 and which block, R-QPS tags and priority tiers. |
 | [Pillars](docs/guide/pillars.md) | Each check grouped by the R-QPS pillar (and Trust) it serves: what it asks, how it helps, and what is planned. Generated from the rule registry. |
 | [Methodology](docs/guide/methodology.md) | Why the six gap types, the local gate rules and R-QPS exist, with examples, and how the priority score is built. |
-| [MCP server tools](docs/guide/mcp-tools.md) | Tool profiles, the 8-phase audit, review/suggest/apply modes and all 79 tools. |
+| [MCP server tools](docs/guide/mcp-tools.md) | Tool profiles, the 8-phase audit, review/suggest/apply modes and all 73 tools. |
 | [Lacuna and Kiro Rails](docs/guide/kiro-rails-integration.md) | How the two tools reinforce each other, with a rule-by-rule map. |
 | [Credits](docs/guide/credits.md) | The testing research behind R-QPS and the phased audit. |
 | [Architecture](docs/architecture/architecture.md) | System overview, data flow, state management and the R-QPS methodology. |

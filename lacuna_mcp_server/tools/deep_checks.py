@@ -4,7 +4,7 @@ Architecture role: This module sits downstream of test_inventory (Phase 2) and
 coverage_analyzer (Phases 3-4). It runs expensive, targeted analyses that are
 only worthwhile on high-value code - mutation testing candidates, flakiness
 indicators, performance gaps, fuzz/property gaps, and data/environment isolation
-issues. Findings produced here feed into scoring_engine (Phase 8) and
+issues. Findings produced here feed into tools/ranking.py (Phase 8) and
 remediation_planner alongside the main gap_detector findings.
 
 Key design decisions:

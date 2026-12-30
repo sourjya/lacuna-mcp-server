@@ -1,32 +1,36 @@
 """Remediation planner tools for Phase 8 of the audit workflow.
 
-This module generates actionable remediation outputs from scored findings:
-prioritized remediation plans (NOW/NEXT/LATER tiers), test templates for
+This module generates actionable remediation outputs from ranked findings:
+prioritized remediation plans (NOW/NEXT/CHECK/LATER tiers), test templates for
 top findings, PR checklists, and assumption tracking.
 
 Architecture role:
-    Sits at the end of the Phase 8 pipeline, downstream of the scoring engine.
+    Sits at the end of the Phase 8 pipeline, downstream of R-QPS v2 ranking.
     Reads findings from gap_detector (cross-module dependency via deferred import)
-    and scoring results (priority_score on each Finding) to produce developer-facing
-    outputs. Does not own findings - only reads them. Owns only the _assumptions list.
+    and their v2 tier and exposure (set by tools/ranking.py) to produce
+    developer-facing outputs. Does not own findings - only reads them. Owns only the _assumptions list.
 
 Key design decisions:
     - Findings are imported lazily from gap_detector to avoid circular imports and
-      to ensure we always read the latest scored state.
-    - Tier thresholds (NOW >= 3.5, NEXT >= 2.5, LATER < 2.5) align with the
-      scoring engine's 1.0-5.0 output range. These must stay in sync with
-      scoring_engine.py tier labels.
+      to ensure we always read the latest ranked state.
+    - Tiers come from the finding itself (ADR-001); this module sets no
+      thresholds of its own. Order is ranking.rank_key: tier, then exposure.
     - Assumptions are a simple append-only list because they are free-text audit
       notes, not structured data requiring indexing.
 
 See also: docs/architecture/master-spec.md section 6.9
-See also: scoring_engine.py for the priority_score formula that feeds this module.
+See also: tools/ranking.py and docs/decisions/ADR-001-r-qps-v2.md for the tiers.
 See also: gap_detector.py for the _findings dict consumed here.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
+
+if TYPE_CHECKING:
+    from lacuna_mcp_server.models.finding_models import Finding
 
 # ──────────────────────────────────────────────
 # Module-level state
@@ -44,15 +48,20 @@ _assumptions: list[str] = []
 # ──────────────────────────────────────────────
 
 
-def _generate_remediation_plan() -> str:
-    """Create a prioritized remediation plan from scored findings.
+def _exposure_label(finding: Finding) -> str:
+    """Return "exposure: N", or "unranked" when no scan has ranked the finding."""
+    return f"exposure: {finding.exposure}" if finding.tier else "unranked"
 
-    Organizes findings into three tiers based on priority_score thresholds:
-    NOW (>= 3.5), NEXT (>= 2.5), LATER (< 2.5). These thresholds match
-    the tier labels used in scoring_engine._score_all_findings().
+
+def _generate_remediation_plan() -> str:
+    """Create a prioritized remediation plan from ranked findings.
+
+    Groups findings by their R-QPS v2 tier: NOW, NEXT, CHECK (a would-be
+    NOW or NEXT a person must confirm) and LATER. Findings no scan has
+    ranked go under LATER, marked "unranked".
 
     Justification:
-        Three-tier bucketing gives teams a clear sprint-level action plan
+        Tier bucketing gives teams a clear sprint-level action plan
         without overwhelming them with a flat ranked list.
 
     Returns:
@@ -68,29 +77,33 @@ def _generate_remediation_plan() -> str:
     if not _findings:
         return "No findings to remediate."
 
-    sorted_f = sorted(_findings.values(), key=lambda f: f.priority_score, reverse=True)
+    from lacuna_mcp_server.tools.ranking import rank_key
 
-    from lacuna_mcp_server.tools.scoring_engine import TIER_NEXT_THRESHOLD, TIER_NOW_THRESHOLD
-
-    now = [f for f in sorted_f if f.priority_score >= TIER_NOW_THRESHOLD]
-    nxt = [f for f in sorted_f if TIER_NEXT_THRESHOLD <= f.priority_score < TIER_NOW_THRESHOLD]
-    later = [f for f in sorted_f if f.priority_score < TIER_NEXT_THRESHOLD]
+    sorted_f = sorted(_findings.values(), key=rank_key)
+    now = [f for f in sorted_f if f.tier == "NOW"]
+    nxt = [f for f in sorted_f if f.tier == "NEXT"]
+    check = [f for f in sorted_f if f.tier == "CHECK"]
+    later = [f for f in sorted_f if f.tier not in ("NOW", "NEXT", "CHECK")]
 
     lines = ["# Remediation Plan", ""]
 
     lines.append(f"## NOW - Fix This Sprint ({len(now)})")
     for f in now:
-        lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f})")
+        lines.append(f"- **{f.id}** {f.title} ({_exposure_label(f)})")
         if f.recommended_action:
             lines.append(f"  - Action: {f.recommended_action}")
 
     lines.append(f"\n## NEXT - Schedule Next Sprint ({len(nxt)})")
     for f in nxt:
-        lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f})")
+        lines.append(f"- **{f.id}** {f.title} ({_exposure_label(f)})")
+
+    lines.append(f"\n## CHECK - Confirm Before Acting ({len(check)})")
+    for f in check:
+        lines.append(f"- **{f.id}** {f.title} ({_exposure_label(f)})")
 
     lines.append(f"\n## LATER - Backlog ({len(later)})")
     for f in later:
-        lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f})")
+        lines.append(f"- **{f.id}** {f.title} ({_exposure_label(f)})")
 
     return "\n".join(lines)
 
@@ -98,7 +111,7 @@ def _generate_remediation_plan() -> str:
 def _generate_test_templates() -> str:
     """Produce suggested test skeletons for the top-priority findings.
 
-    Generates basic Python test file templates for the 5 highest-scored
+    Generates basic Python test file templates for the 5 highest-ranked
     findings to give developers a concrete starting point rather than
     just a list of gaps.
 
@@ -118,7 +131,9 @@ def _generate_test_templates() -> str:
     if not _findings:
         return "No findings - no templates to generate."
 
-    sorted_f = sorted(_findings.values(), key=lambda f: f.priority_score, reverse=True)
+    from lacuna_mcp_server.tools.ranking import rank_key
+
+    sorted_f = sorted(_findings.values(), key=rank_key)
     top = sorted_f[:5]  # Cap at 5 to keep output manageable for LLM context windows
 
     lines = ["# Suggested Test Templates", ""]
@@ -141,12 +156,12 @@ def _generate_test_templates() -> str:
 
 
 def _generate_pr_checklist() -> str:
-    """Produce a PR checklist based on findings above the NEXT threshold.
+    """Produce a PR checklist from NOW and NEXT tier findings.
 
     Creates a markdown checklist that developers can paste into pull requests
-    to ensure testing gaps are addressed before merging. Only includes findings
-    with priority_score >= 2.5 (NOW + NEXT tiers) to keep the checklist
-    actionable rather than exhaustive.
+    to ensure testing gaps are addressed before merging. Only includes NOW and
+    NEXT tier findings to keep the checklist actionable rather than
+    exhaustive; CHECK findings wait for a person to confirm them first.
 
     Justification:
         PR checklists are a lightweight enforcement mechanism that integrates
@@ -161,14 +176,13 @@ def _generate_pr_checklist() -> str:
     """
     # Deferred import - see _generate_remediation_plan for rationale
     from lacuna_mcp_server.tools.gap_detector import _findings
-    from lacuna_mcp_server.tools.scoring_engine import TIER_NEXT_THRESHOLD
+    from lacuna_mcp_server.tools.ranking import rank_key
 
-    sorted_f = sorted(_findings.values(), key=lambda f: f.priority_score, reverse=True)
+    sorted_f = sorted(_findings.values(), key=rank_key)
 
     lines = ["# PR Checklist", "", "Before merging, verify:", ""]
     for f in sorted_f:
-        # Only include NOW and NEXT tier findings (>= TIER_NEXT_THRESHOLD)
-        if f.priority_score >= TIER_NEXT_THRESHOLD:
+        if f.tier in ("NOW", "NEXT"):
             lines.append(f"- [ ] {f.id}: {f.title}")
 
     if _assumptions:
@@ -259,10 +273,10 @@ def register_tools(mcp: FastMCP) -> None:
 
     @mcp.tool()
     async def generate_remediation_plan(ctx: Context) -> str:
-        """Generate a prioritized remediation plan from scored findings.
+        """Generate a prioritized remediation plan from ranked findings.
 
-        Organizes findings into NOW/NEXT/LATER tiers based on priority score.
-        Requires findings to be scored first (score_all_findings).
+        Organizes findings into NOW/NEXT/CHECK/LATER tiers (R-QPS v2).
+        Run execute_full_audit or the scan first so findings are ranked.
         """
         return _generate_remediation_plan()
 

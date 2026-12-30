@@ -195,21 +195,20 @@ def _collect_ci_findings() -> dict[str, int]:
 def _collect_remediation() -> dict[str, int]:
     """Collect Phase 8 state from remediation_planner module.
 
-    Justification: Phase 8 (Scoring & Remediation) is considered started
-    when findings have been scored (priority_score > 0). This reuses the
-    gap_detector's _findings dict because scoring_engine updates findings
-    in place rather than creating separate scored objects.
+    Justification: Phase 8 (Ranking & Remediation) is considered started
+    when findings have been ranked (tier set). This reuses the
+    gap_detector's _findings dict because tools/ranking.py updates findings
+    in place rather than creating separate ranked objects.
 
     Returns:
-        Dict with count (int) of findings that have been scored.
+        Dict with count (int) of findings that have been ranked.
 
     See also: tools/gap_detector.py for _findings dict.
-    See also: tools/scoring_engine.py which sets priority_score on findings.
+    See also: tools/ranking.py which sets tier on findings.
     """
-    # Reads from gap_detector, not remediation_planner, because the
-    # scoring_engine updates priority_score directly on Finding objects
-    # in the _findings dict. A scored finding has priority_score > 0.
+    # Reads from gap_detector, not remediation_planner, because ranking
+    # sets tier directly on Finding objects in the _findings dict.
     from lacuna_mcp_server.tools.gap_detector import _findings
 
-    scored = sum(1 for f in _findings.values() if f.priority_score > 0)
+    scored = sum(1 for f in _findings.values() if f.tier is not None)
     return {"count": scored}

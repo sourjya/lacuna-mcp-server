@@ -10,9 +10,9 @@ from pathlib import Path
 from lacuna_mcp_server.models.project_models import Language
 from lacuna_mcp_server.tools.gap_detector import _add_finding
 from lacuna_mcp_server.tools.project_context import _project_context
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 from lacuna_mcp_server.tools.suggest_mode import _suggest_test_skeleton, _suggested_templates
 from lacuna_mcp_server.utils.comprehensive_exporter import _export_audit_report
+from tests.conftest import rank_gap_findings
 
 
 class TestSuggestedTemplatesExport:
@@ -36,7 +36,7 @@ class TestSuggestedTemplatesExport:
 
         fid = list(_findings.keys())[0]
         _suggest_test_skeleton(fid)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())

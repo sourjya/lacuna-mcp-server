@@ -11,8 +11,8 @@ from lacuna_mcp_server.models.project_models import Language, TestRunner
 from lacuna_mcp_server.tools import test_inventory as inv_mod
 from lacuna_mcp_server.tools.gap_detector import _add_finding
 from lacuna_mcp_server.tools.project_context import _project_context
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 from lacuna_mcp_server.utils.comprehensive_exporter import _export_audit_report
+from tests.conftest import rank_gap_findings
 
 # ──────────────────────────────────────────────
 # Schema version
@@ -25,7 +25,7 @@ class TestSchemaVersion:
     def test_export_has_schema_version(self, tmp_path: Path) -> None:
         """Exported JSON should include schema_version in run_metadata."""
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         assert len(json_files) == 1
@@ -47,7 +47,7 @@ class TestDetectedStack:
         _project_context.languages = [Language.PYTHON]
         _project_context.test_runners = [TestRunner.PYTEST]
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())
@@ -58,7 +58,7 @@ class TestDetectedStack:
     def test_detected_stack_empty_when_no_context(self, tmp_path: Path) -> None:
         """detected_stack should have empty arrays when no context set."""
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())
@@ -80,7 +80,7 @@ class TestInventorySection:
         inv_mod._inventory_summary.test_roots = ["tests/"]
         inv_mod._inventory_summary.ci_files = [".github/workflows/ci.yml"]
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())
@@ -92,7 +92,7 @@ class TestInventorySection:
     def test_inventory_empty_when_no_scan(self, tmp_path: Path) -> None:
         """inventory should have empty arrays when no scan was run."""
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())
@@ -116,7 +116,7 @@ class TestRemediationPlanSection:
         f.complexity = 5
         f.testability = 5
         f.roi = 5
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())
@@ -137,7 +137,7 @@ class TestPRChecklistSection:
     def test_export_has_pr_checklist(self, tmp_path: Path) -> None:
         """Exported JSON should include pr_checklist array."""
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())
@@ -156,7 +156,7 @@ class TestAuditMode:
     def test_export_has_audit_mode(self, tmp_path: Path) -> None:
         """Exported JSON should include audit_mode from project context."""
         _add_finding("unit", "test", "summary", "missing", risk=3)
-        _score_all_findings()
+        rank_gap_findings()
         _export_audit_report(str(tmp_path))
         json_files = list(tmp_path.glob(".lacuna/audit_report_*.json"))
         data = json.loads(json_files[0].read_text())

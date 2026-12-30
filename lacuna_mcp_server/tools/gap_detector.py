@@ -4,12 +4,12 @@ Architecture role: This module is the primary gap detection engine. It sits
 between the data-gathering phases (inventory Phase 2, coverage Phases 3-4) and
 the analysis phases (deep checks Phase 6, scoring Phase 8). It reads cross-module
 state from coverage_analyzer and test_inventory, then produces Finding objects
-that flow downstream into scoring_engine and remediation_planner.
+that flow downstream into tools/ranking.py and remediation_planner.
 
 Key design decisions:
 - Findings use a TG-xxx ID prefix (Testing Gap) to distinguish them from
   deep_checks.py's DC-xxx findings. Both use the same Finding model from
-  models/finding_models.py and both feed into scoring_engine.
+  models/finding_models.py and both feed into tools/ranking.py.
 - Auto-detection (_detect_gaps) runs three sub-detectors in sequence:
   unmapped sources, low coverage, and weak branch coverage. Each creates
   findings independently - there's no deduplication because the gap types
@@ -27,7 +27,7 @@ Internal flow:
 2. _detect_gaps calls three sub-detectors that read cross-module state.
 3. Sub-detectors call _add_finding to create Finding objects in _findings.
 4. LLM reviews findings via list_findings/get_finding, adjusts via update/delete.
-5. Findings are consumed by scoring_engine and exported by comprehensive_exporter.
+5. Findings are ranked by tools/ranking.py and exported by comprehensive_exporter.
 
 See also: models/finding_models.py for the Finding model and enums
 See also: tools/deep_checks.py for Phase 6 deep analysis findings
@@ -52,7 +52,7 @@ from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # Primary findings store, keyed by ID (TG-001, TG-002, ...).
 # Populated by _detect_gaps auto-detection and manual _add_finding calls.
-# Consumed by scoring_engine (Phase 8) and comprehensive_exporter (Phase 9).
+# Consumed by tools/ranking.py (Phase 8) and comprehensive_exporter (Phase 9).
 # Cleared via _clear_findings(). Separate from deep_checks._deep_check_findings.
 _store = FindingStore("TG")
 
@@ -399,8 +399,8 @@ def _detect_low_coverage() -> None:
 
     The 50% threshold is deliberately low - it catches only the worst cases.
     Files between 50-80% are not flagged here because they may be adequately
-    tested for their risk level. The scoring_engine applies more nuanced
-    risk-adjusted thresholds later.
+    tested for their risk level. R-QPS v2 ranking (tools/ranking.py) weighs
+    them by impact and likelihood later.
 
     Side effects:
         Reads from coverage_analyzer._file_coverages (cross-module state).

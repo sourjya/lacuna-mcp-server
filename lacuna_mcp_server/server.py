@@ -32,7 +32,6 @@ from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
 from lacuna_mcp_server.tools import local_gate_auditor as local_gate_auditor_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import remediation_planner as remediation_planner_mod
-from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
 from lacuna_mcp_server.tools import step_orchestrator as step_orchestrator_mod
 from lacuna_mcp_server.tools import suggest_mode as suggest_mode_mod
 from lacuna_mcp_server.tools import test_inventory as test_inventory_mod
@@ -140,15 +139,6 @@ LACUNA_PROFILE=full for the complete guided-audit surface below.
 - `detect_test_anti_patterns` - Find sleeps, real HTTP, subprocess in tests
 - `run_semgrep_rules` - Run bundled Semgrep rules against test files
 
-## Phase 8: Scoring
-
-- `score_all_findings` - Apply priority scoring formula to all findings
-- `get_scoring_weights` - View current scoring weights
-- `set_scoring_weights` - Set custom scoring weights (must sum to 1.0)
-- `add_modifier_to_finding` - Add a context-aware priority modifier (+/-0.5) to a finding
-- `remove_modifier_from_finding` - Remove a previously applied modifier from a finding
-- `list_priority_modifiers` - List available modifiers and their values
-
 ## Phase 6: Deep Checks
 
 - `analyze_mutation_gaps` - Find high-value code needing mutation testing
@@ -231,7 +221,6 @@ TOOL_MODULES: list[ModuleType] = [
     test_inventory_mod,
     coverage_analyzer_mod,
     gap_detector_mod,
-    scoring_engine_mod,
     deep_checks_mod,
     ci_auditor_mod,
     local_gate_auditor_mod,

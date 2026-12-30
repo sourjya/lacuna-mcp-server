@@ -10,8 +10,8 @@ Lacuna answers three questions about a test suite, in order:
 
 1. **What kind of gap is this?** One of six gap types.
 2. **Does a local gate hide failures?** Rules LG-01 to LG-06.
-3. **How much does it matter, and what do we fix first?** R-QPS tags and a
-   priority score.
+3. **How much does it matter, and what do we fix first?** R-QPS tags and an
+   impact x likelihood ranking.
 
 ---
 
@@ -135,7 +135,7 @@ failing the gate.
 
 ---
 
-## 3. R-QPS tags and the priority score
+## 3. R-QPS tags and the ranking
 
 ### The problem: one severity number is not enough
 
@@ -222,67 +222,39 @@ finding carries one `pillars` list, copied from its rule in
 Pyramid and Size were always empty, is removed. Risk stays on `finding.risk`
 until the impact x likelihood ranking (ADR-001 step 4) replaces it.
 
-### From tags to a priority score
+### From tags to a ranking
 
-The tags *describe* a gap. To *order* the work, Lacuna computes a
-`priority_score` in `lacuna_mcp_server/tools/scoring_engine.py`. Risk is the
-link between the two: it is both the R tag and the heaviest weight in the score.
-Quadrant, Pyramid and Size are not inputs to the score; they are used to group
-and filter findings, while the score decides order.
-
-The score uses five dimensions, each an integer from 1 to 5:
-
-| Dimension | Measures | Default weight |
-|-----------|----------|:---:|
-| Risk | Business impact if the code fails (the R tag) | 0.30 |
-| Usage | How often the code runs or changes | 0.20 |
-| ROI | Value of the test relative to the effort | 0.20 |
-| Complexity | How intricate the code is | 0.15 |
-| Testability | How easy the code is to test | 0.15 |
+The tags *describe* a gap. To *order* the work, Lacuna ranks every finding in
+`lacuna_mcp_server/tools/ranking.py` (R-QPS v2, see
+[ADR-001](../decisions/ADR-001-r-qps-v2.md)):
 
 ```
-base  = 0.30 x risk + 0.20 x usage + 0.15 x complexity
-      + 0.15 x testability + 0.20 x roi
-final = clamp(base + modifiers, 1.0, 5.0)
+exposure = impact x likelihood      (each 1 to 5, so exposure is 1 to 25)
 ```
 
-The weights sum to 1.0, so the base score is always between 1.0 and 5.0, on the
-same scale as each input. Weights can be changed with `set_scoring_weights`
-(the server refuses weights that do not sum to 1.0).
+- **Impact** is how much the area matters. It comes from
+  `.lacuna/impact.json`, which `lacuna impact init` confirms with a person.
+  Without it the scan uses a draft from the code and marks the finding
+  "impact assumed".
+- **Likelihood** is how likely the file is to break: its rank for commits in
+  the 12 months before HEAD and for branch count, cut into five bands. It goes
+  up by one when changed lines have no covering test.
 
-**Modifiers** adjust the score by ±0.5 for context the formula cannot see:
+**Tiers** turn exposure into a plan:
 
-| Modifier | Effect | When it applies |
-|----------|:---:|-----------------|
-| `CHANGED_NO_COV` | +0.5 | The code changed in the current diff and has no coverage |
-| `FLAKY_CRITICAL` | +0.5 | A flaky or quarantined test is involved |
-| `NO_CI_ARTIFACT` | +0.5 | No CI artifact exists to debug this area |
-| `AUTO_GENERATED` | −0.5 | The code is generated and low-risk |
-| `OUT_OF_SCOPE_ARCH` | −0.5 | The fix needs architecture work beyond the audit |
+| Tier | Rule | Meaning |
+|------|------|---------|
+| NOW | exposure 15 or more, or a blocking Trust finding | Fix this sprint |
+| NEXT | exposure 8 to 14, or impact 5 | Schedule next |
+| CHECK | would be NOW or NEXT, but confidence is low | A person confirms first |
+| LATER | the rest | Backlog |
 
-**Tiers** turn the score into a plan:
-
-| Tier | Score | Meaning |
-|------|:---:|---------|
-| NOW | 3.5 or more | Fix this sprint |
-| NEXT | 2.5 to 3.49 | Schedule next |
-| LATER | under 2.5 | Backlog |
-
-### Why a weighted score and not raw severity
-
-- **Risk dominates but does not decide alone.** A risk-5 gap in code that never
-  runs can rank below a risk-4 gap on the hottest path. Raw severity cannot
-  express that; usage and ROI can.
-- **Cost is part of priority.** Testability and ROI pull cheap, valuable tests
-  forward, so a sprint closes more real risk per hour.
-- **The result is explainable.** Every score is a sum of five visible numbers
-  and named modifiers, so anyone can see why a finding is in NOW.
-- **Teams can tune it.** A payments team can raise the risk weight; a team
-  fighting flaky CI can lean on `FLAKY_CRITICAL`. The scale stays 1.0 to 5.0.
+The v1 weighted score (five weights, modifiers and six tools) was removed in
+LCN-15. A backtest gave it an AUC of 0.46, worse than chance; see ADR-001.
 
 ### Priority is not the same as blocking
 
-The score orders work; it never fails a build. Only deterministic,
+The tier orders work; it never fails a build. Only deterministic,
 high-confidence rules (`blocking: true`, `source: tool`) fail `lacuna scan`.
-Findings from the model-assisted audit never block, however high they score.
+Findings from the model-assisted audit never block, however high they rank.
 See [exit codes](scan-cli.md#exit-codes).

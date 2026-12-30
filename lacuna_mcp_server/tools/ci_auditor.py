@@ -8,7 +8,7 @@ CI YAML files and performs keyword-based checks against a predefined checklist.
 Architecture role: Phase 7 in the audit pipeline. Runs after gap detection
 (Phase 5) and deep checks (Phase 6) because CI issues are orthogonal to
 code-level gaps - they affect how tests are executed rather than what is tested.
-Findings from this module feed into the scoring engine (scoring_engine.py) and
+Findings from this module feed into R-QPS v2 ranking (tools/ranking.py) and
 remediation planner (remediation_planner.py) in Phase 8.
 
 Key design decisions:
@@ -20,7 +20,7 @@ Key design decisions:
   main findings store in gap_detector.py. This keeps Phase 7 self-contained
   and avoids ID collisions (CI-001 vs GAP-001).
 - Finding objects reuse the same Finding model from finding_models.py for
-  consistency with the scoring engine, which expects Finding instances.
+  consistency with R-QPS v2 ranking, which expects Finding instances.
 
 Internal flow: scan directory for CI config files -> read each file ->
 check for keyword presence -> create Finding for each missing keyword ->

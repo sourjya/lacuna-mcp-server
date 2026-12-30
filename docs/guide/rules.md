@@ -107,21 +107,24 @@ R-QPS is Lacuna's own way to tag a finding. It joins four ideas from testing res
 
 **Today only Risk is filled in.** Every finding carries a risk score. The Quadrant, Pyramid and Size fields exist in the finding model but no rule sets them yet, so they are empty in `findings.json`.
 
-## Priority scoring
+## Ranking (R-QPS v2)
 
-Each finding gets a priority score from five dimensions, each 1 to 5:
+Every finding gets two levels, each 1 to 5, and their product:
 
 ```
-priority = 0.30 x risk + 0.20 x usage + 0.15 x complexity + 0.15 x testability + 0.20 x roi
-final    = clamp(priority + modifiers, 1.0, 5.0)
+exposure = impact x likelihood
 ```
 
-Modifiers are small tags (for example "changed in the last diff") that raise or lower the score. The weights must sum to 1.0 and can be changed with `set_scoring_weights` (full profile). Source: `lacuna_mcp_server/tools/scoring_engine.py`.
+- **Impact**: how much the finding's area matters, from `.lacuna/impact.json` (or the draft, marked "impact assumed").
+- **Likelihood**: how often the file changes (commits in the last 12 months and branch count), +1 when changed lines have no covering test.
 
-| Tier | Score | Action |
-|------|-------|--------|
-| **NOW** | 3.5 or more | Fix this sprint |
-| **NEXT** | 2.5 or more | Schedule next sprint |
-| **LATER** | under 2.5 | Backlog |
+Source: `lacuna_mcp_server/tools/ranking.py`. Design: [ADR-001](../decisions/ADR-001-r-qps-v2.md).
+
+| Tier | Rule | Action |
+|------|------|--------|
+| **NOW** | exposure 15 or more, or a blocking Trust finding | Fix this sprint |
+| **NEXT** | exposure 8 to 14, or impact 5 | Schedule next sprint |
+| **CHECK** | would be NOW or NEXT, but confidence is low | A person confirms first |
+| **LATER** | the rest | Backlog |
 
 Priority decides order, not the gate: a NOW finding that is not blocking does not fail `lacuna scan`.

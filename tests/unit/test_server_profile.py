@@ -70,9 +70,22 @@ class TestProfiles:
 
     def test_full_profile_exposes_all_tools(self) -> None:
         names = set(_tool_names("full"))
-        assert len(names) >= 76
+        assert len(names) >= 73  # 79 less the six v1 scorer tools (LCN-15)
         assert "get_test_gap_audit_plan" in names
         assert "audit_local_gates" in names
+
+    def test_v1_scorer_tools_are_gone(self) -> None:
+        """LCN-15: the v1 weighted scorer and its six tools are deleted."""
+        names = set(_tool_names("full"))
+        v1 = {
+            "score_all_findings",
+            "get_scoring_weights",
+            "set_scoring_weights",
+            "add_modifier_to_finding",
+            "remove_modifier_from_finding",
+            "list_priority_modifiers",
+        }
+        assert names & v1 == set()
 
     def test_instruction_validator_passes_in_core(self) -> None:
         assert _missing_instructions("core") == []
@@ -93,6 +106,19 @@ class TestCoreTools:
         assert any("gap type" in line.lower() for line in lines)
         assert any("tier" in line.lower() for line in lines)
         assert any("module" in line.lower() for line in lines)
+
+    def test_summary_counts_unranked_findings_apart(self) -> None:
+        """LCN-15: no v1 fallback; an unranked finding is not shown as LATER."""
+        from lacuna_mcp_server.core_tools import _summary
+        from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
+
+        _add_finding("unit", "Ranked", "s", "missing")
+        _add_finding("unit", "Unranked", "s", "missing")
+        list(_findings.values())[0].tier = "NOW"
+        summary = _summary()
+        assert "- NOW: 1" in summary
+        assert "- LATER: 0" in summary
+        assert "- unranked: 1" in summary
 
     def test_explain_rule_returns_fix(self) -> None:
         from lacuna_mcp_server.core_tools import _explain_rule

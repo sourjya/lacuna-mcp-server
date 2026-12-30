@@ -32,3 +32,18 @@ class TestExecuteFullAudit:
         """Should handle empty directories without crashing."""
         result = _execute_full_audit(str(tmp_path))
         assert isinstance(result, str)
+
+    def test_ranks_findings_with_v2_tiers(self, tmp_path: Path) -> None:
+        """LCN-15: phase 8 ranks every finding with R-QPS v2, not the v1 scorer."""
+        from lacuna_mcp_server.scan import collect_findings
+        from lacuna_mcp_server.tools.ranking import TIERS
+
+        src = tmp_path / "src"
+        src.mkdir()
+        (src / "app.py").write_text("def main():\n    return 1\n")
+        (tmp_path / "pyproject.toml").write_text("[project]\nname='t'")
+        result = _execute_full_audit(str(tmp_path))
+        findings = collect_findings()
+        assert findings, "expected at least one finding for an untested module"
+        assert all(f.tier in TIERS for f in findings)
+        assert "## Phase 8: Ranking" in result

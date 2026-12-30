@@ -77,6 +77,15 @@ def classify_tier(impact: int, likelihood: int, blocking_trust: bool = False, lo
     return "CHECK" if low_confidence else tier
 
 
+def rank_key(finding: Finding) -> tuple[int, int]:
+    """Sort key for plans and exports: tier order, then exposure high to low.
+
+    Replaces the deleted v1 score sort (LCN-15). Findings no scan has
+    ranked (tier None) sort after every tier, so they never hide a ranked one.
+    """
+    return TIER_ORDER.get(finding.tier or "", len(TIER_ORDER)), -(finding.exposure or 0)
+
+
 def _git(root: Path, *args: str) -> str | None:
     """Run a read-only git command and return stdout, or None on failure."""
     try:

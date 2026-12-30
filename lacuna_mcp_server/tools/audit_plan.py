@@ -8,7 +8,7 @@ Architecture role: This is the "table of contents" for the audit. It does not
 perform analysis itself; instead it returns a markdown plan that teaches the LLM
 which tools to call and in what sequence across all 8 audit phases. Every other
 tool module (project_context, test_inventory, coverage_analyzer, gap_detector,
-deep_checks, ci_auditor, scoring_engine, remediation_planner) is referenced here.
+deep_checks, ci_auditor, ranking, remediation_planner) is referenced here.
 
 Key design decisions:
 - The plan is generated dynamically (not a static string) so it can include
@@ -107,10 +107,11 @@ Run expensive analysis where ROI justifies it: mutation, flakiness, performance,
 Audit CI configuration for testing issues: matrix, artifacts and coverage, in CI files that run tests.
 
 ## Phase 8: Scoring, Remediation & Output
-**Tools**: `score_all_findings`, `generate_remediation_plan`,
+**Tools**: `generate_remediation_plan`,
 `generate_test_templates`, `generate_pr_checklist`, `export_audit_report`
 
-Score all findings, generate prioritized remediation plan, and export reports.
+Findings are already ranked NOW/NEXT/CHECK/LATER by the scan (R-QPS v2).
+Generate the prioritized remediation plan and export reports.
 
 ---
 

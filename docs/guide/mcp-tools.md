@@ -50,9 +50,9 @@ graph TD
 | 5. Gap Detection | Classify gaps using R-QPS with evidence. | `detect_gaps`, `list_findings` |
 | 6. Deep Checks | Mutation, flakiness, performance, fuzz, isolation analysis. | `analyze_mutation_gaps`, `analyze_flakiness` |
 | 7. CI + Local Gates | Hosted CI config and local gate rules (LG-01..06). | `audit_ci_config`, `audit_local_gates` |
-| 8. Output | Score findings, build remediation plan, export reports. | `score_all_findings`, `export_audit_report` |
+| 8. Output | Build remediation plan from ranked tiers, export reports. | `generate_remediation_plan`, `export_audit_report` |
 
-How gaps are classified and scored is in [Detection rules](rules.md).
+How gaps are classified and ranked is in [Detection rules](rules.md).
 
 ## Audit modes (full profile)
 
@@ -80,7 +80,7 @@ Exported reports land in `.lacuna/`; see [Output files](scan-cli.md#output-files
 ## Full profile tools
 
 <details>
-<summary>All 79 tools</summary>
+<summary>All 73 tools</summary>
 
 **Master Plan**: `get_test_gap_audit_plan`
 
@@ -95,8 +95,6 @@ Exported reports land in `.lacuna/`; see [Output files](scan-cli.md#output-files
 **Coverage**: `ingest_coverage_report`, `build_static_test_map`, `get_coverage_summary`, `list_uncovered_files`, `list_weakly_covered_files`, `ingest_per_test_coverage`, `get_tests_covering_file`, `list_incidentally_covered_files`, `get_per_test_coverage_instructions`, `clear_coverage_data`
 
 **Gap Detection**: `detect_gaps`, `add_finding`, `get_finding`, `update_finding`, `delete_finding`, `list_findings`, `clear_findings`
-
-**Scoring**: `score_all_findings`, `get_scoring_weights`, `set_scoring_weights`, `add_modifier_to_finding`, `remove_modifier_from_finding`, `list_priority_modifiers`
 
 **Deep Checks**: `analyze_mutation_gaps`, `analyze_flakiness`, `analyze_performance_gaps`, `analyze_fuzz_property_gaps`, `analyze_data_env_isolation`, `get_mutation_testing_commands`, `get_benchmark_commands`, `get_fuzz_testing_commands`, `get_flakiness_fix_guidance`
 

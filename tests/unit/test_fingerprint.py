@@ -79,7 +79,7 @@ class TestCompareRunsUsesFingerprint:
                         "id": "TG-001",
                         "title": "Old title",
                         "fingerprint": fingerprint,
-                        "priority_score": 1.0,
+                        "tier": "LATER",
                     }
                 ]
             )
@@ -115,7 +115,7 @@ class TestCompareRunsTitleFallback:
                     {
                         "id": "TG-001",
                         "title": "Old title",
-                        "priority_score": 1.0,
+                        "tier": "LATER",
                     }
                 ]
             )

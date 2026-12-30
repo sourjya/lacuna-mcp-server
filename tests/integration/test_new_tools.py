@@ -10,13 +10,6 @@ from lacuna_mcp_server.server import mcp
 class TestNewToolRegistration:
     """Verify all new v0.3.x tools are registered."""
 
-    async def test_has_modifier_tools(self) -> None:
-        """Priority modifier tools should be registered."""
-        tools = set(mcp._tool_manager._tools.keys())
-        assert "add_modifier_to_finding" in tools
-        assert "remove_modifier_from_finding" in tools
-        assert "list_priority_modifiers" in tools
-
     async def test_has_per_test_coverage_tools(self) -> None:
         """Per-test coverage tools should be registered."""
         tools = set(mcp._tool_manager._tools.keys())
@@ -53,20 +46,13 @@ class TestNewToolRegistration:
         assert "get_trend_report" in tools
 
     async def test_total_tool_count(self) -> None:
-        """Should have 76 tools registered."""
+        """Should have 73 tools registered (79 less the six v1 scorer tools, LCN-15)."""
         tools = mcp._tool_manager._tools
-        assert len(tools) >= 76
+        assert len(tools) >= 73
 
 
 class TestNewToolCalls:
     """Test calling new tools through FastMCP dispatch."""
-
-    async def test_list_priority_modifiers(self) -> None:
-        """Should return modifier table."""
-        result = await mcp.call_tool("list_priority_modifiers", {})
-        text = result[0][0].text
-        assert "CHANGED_NO_COV" in text
-        assert "+0.5" in text or "0.5" in text
 
     async def test_get_per_test_coverage_instructions(self) -> None:
         """Should return language-specific instructions."""

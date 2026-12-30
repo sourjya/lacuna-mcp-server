@@ -123,12 +123,10 @@ def _summary() -> str:
     if not findings:
         return "# Lacuna Summary\n\nNo findings."
 
-    from lacuna_mcp_server.tools.scoring_engine import classify_tier
-
     by_gap = Counter(f.gap_type.value for f in findings)
-    # R-QPS v2 tier when the scan ranked the finding (ADR-001 step 4);
-    # the v1 score tier only for findings no ranked scan has touched.
-    by_tier = Counter(f.tier or classify_tier(f.priority_score) for f in findings)
+    # R-QPS v2 tier set by the scan (ADR-001). A finding no scan has ranked
+    # is counted apart, never guessed into a tier (LCN-15 removed v1).
+    by_tier = Counter(f.tier or "unranked" for f in findings)
     by_module = Counter(_module_for(f) for f in findings)
 
     lines = ["# Lacuna Summary", "", f"Total: {len(findings)} finding(s)", "", "## By gap type"]
@@ -137,6 +135,8 @@ def _summary() -> str:
     lines.extend(["", "## By tier"])
     for tier in ("NOW", "NEXT", "LATER", "CHECK"):
         lines.append(f"- {tier}: {by_tier.get(tier, 0)}")
+    if by_tier.get("unranked"):
+        lines.append(f"- unranked: {by_tier['unranked']}")
     lines.extend(["", "## By module"])
     for module, count in by_module.most_common(8):
         lines.append(f"- {module}: {count}")
@@ -199,7 +199,6 @@ def _scan(detectors: list[str] | None = None, scope: str = ".") -> str:
     from lacuna_mcp_server.tools.gap_detector import _detect_gaps
     from lacuna_mcp_server.tools.local_gate_auditor import _audit_local_gates
     from lacuna_mcp_server.tools.project_context import _detect_project_stack, _set_project_context
-    from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
     from lacuna_mcp_server.tools.test_inventory import _run_inventory_scan
 
     root = Path(scope)
@@ -224,7 +223,6 @@ def _scan(detectors: list[str] | None = None, scope: str = ".") -> str:
         _audit_ci_config(str(root))
     if not requested or "local_gates" in requested:
         _audit_local_gates(str(root))
-    _score_all_findings()
 
     findings = collect_findings()
     from lacuna_mcp_server.tools.ranking import rank_findings

@@ -36,7 +36,6 @@ class TestServerLifecycle:
             "run_inventory_scan",
             "ingest_coverage_report",
             "detect_gaps",
-            "score_all_findings",
             "export_audit_report",
             "suggest_test_skeleton",
             "compare_runs",
@@ -133,23 +132,8 @@ class TestToolCalls:
         assert by_title["Detector gap"].source == "tool"
         await mcp.call_tool("clear_findings", {})
 
-    async def test_score_findings(self) -> None:
-        """Should score findings and return sorted results."""
-        await mcp.call_tool("clear_findings", {})
-        await mcp.call_tool("add_finding", {
-            "category": "unit",
-            "title": "High risk gap",
-            "summary": "s",
-            "gap_type": "missing",
-            "risk": 5,
-        })
-        result = await mcp.call_tool("score_all_findings", {})
-        text = result[0][0].text
-        assert "High risk gap" in text
-        await mcp.call_tool("clear_findings", {})
-
     async def test_full_mini_workflow(self) -> None:
-        """End-to-end mini workflow: context -> inventory -> detect -> score."""
+        """End-to-end mini workflow: context -> inventory -> detect -> plan."""
         # Phase 1
         await mcp.call_tool("set_project_context", {
             "description": "E2E test",
@@ -177,8 +161,10 @@ class TestToolCalls:
         text = result[0][0].text
         assert "Detection" in text or "finding" in text.lower()
 
-        # Phase 8
-        await mcp.call_tool("score_all_findings", {})
+        # Phase 8 (v1 score_all_findings removed in LCN-15; ranking runs in
+        # the scan, so the workflow goes straight to the plan)
+        result = await mcp.call_tool("generate_remediation_plan", {})
+        assert "Remediation Plan" in result[0][0].text
 
         # Progress
         result = await mcp.call_tool("get_audit_progress", {})

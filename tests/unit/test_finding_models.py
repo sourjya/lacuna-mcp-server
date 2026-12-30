@@ -97,7 +97,10 @@ class TestFinding:
             gap_type=GapType.MISSING,
         )
         assert f.risk == 1
-        assert f.priority_score == 0.0
+        # LCN-15: v1 score and modifier fields are gone; v2 tier is unset.
+        assert not hasattr(f, "priority_score")
+        assert not hasattr(f, "modifiers_applied")
+        assert f.tier is None
         assert f.evidence.files == []
         assert f.pillars == []
 

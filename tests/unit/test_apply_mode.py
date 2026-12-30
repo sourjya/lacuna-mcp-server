@@ -12,7 +12,7 @@ from lacuna_mcp_server.tools.apply_mode import (
 )
 from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
 from lacuna_mcp_server.tools.project_context import _set_project_context
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
+from tests.conftest import rank_gap_findings
 
 
 def _seed_apply(tmp_path: Path) -> str:
@@ -27,7 +27,7 @@ def _seed_apply(tmp_path: Path) -> str:
         "unit", "No test for auth.py", "Missing unit test",
         "missing", risk=4, evidence_files=["src/auth.py"],
     )
-    _score_all_findings()
+    rank_gap_findings()
     return list(_findings.keys())[0]
 
 

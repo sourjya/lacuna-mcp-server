@@ -31,7 +31,7 @@ from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 # ──────────────────────────────────────────────
 
 # Previous run findings loaded from JSON. Each entry is a dict with at
-# minimum: title, category, gap_type, priority_score. Empty list means
+# minimum: title, category, gap_type, tier. Empty list means
 # no previous run loaded (first run).
 _previous_findings: list[dict] = []
 
@@ -163,7 +163,7 @@ def _compare_runs() -> str:
     lines.append(f"## New Findings ({len(new_findings)})")
     if new_findings:
         for f in sorted(new_findings, key=lambda item: item.id):
-            lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f})")
+            lines.append(f"- **{f.id}** {f.title} (tier: {f.tier or 'unranked'})")
     else:
         lines.append("None - no new gaps introduced.")
     lines.append("")
@@ -181,10 +181,12 @@ def _compare_runs() -> str:
     lines.append(f"## Persisting Findings ({len(persisting)})")
     if persisting:
         for f, pf in sorted(persisting, key=lambda pair: pair[0].id):
-            prev_score = pf.get("priority_score", 0.0)
-            delta = f.priority_score - prev_score
-            delta_str = f" ({delta:+.1f})" if abs(delta) > 0.01 else ""
-            lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f}{delta_str})")
+            # v2 tier change since the last run; files from before LCN-15
+            # carry no tier, so nothing is claimed for them.
+            tier = f.tier or "unranked"
+            prev_tier = pf.get("tier")
+            moved = f" (was {prev_tier})" if prev_tier and prev_tier != f.tier else ""
+            lines.append(f"- **{f.id}** {f.title} (tier: {tier}{moved})")
     else:
         lines.append("None.")
 

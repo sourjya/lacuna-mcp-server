@@ -64,7 +64,7 @@ def reset_scan_state() -> None:
     scan would append duplicate findings and shift sequential IDs.
 
     Side effects: clears project context, inventory, coverage, gap, CI,
-    deep-check and scoring state.
+    and deep-check state.
     """
     from lacuna_mcp_server.tools.ci_auditor import _clear_ci_findings
     from lacuna_mcp_server.tools.coverage_analyzer import _clear_coverage_data
@@ -72,7 +72,6 @@ def reset_scan_state() -> None:
     from lacuna_mcp_server.tools.gap_detector import _clear_findings
     from lacuna_mcp_server.tools.local_gate_auditor import _clear_local_gate_findings
     from lacuna_mcp_server.tools.project_context import _clear_project_context
-    from lacuna_mcp_server.tools.scoring_engine import _reset_weights
     from lacuna_mcp_server.tools.test_inventory import _clear_inventory
 
     _clear_project_context()
@@ -82,7 +81,6 @@ def reset_scan_state() -> None:
     _clear_deep_checks()
     _clear_ci_findings()
     _clear_local_gate_findings()
-    _reset_weights()
 
 
 def collect_findings() -> list[Finding]:

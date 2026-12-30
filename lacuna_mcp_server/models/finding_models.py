@@ -5,7 +5,7 @@ GapType (what kind of gap), FindingCategory (which area), Confidence,
 Evidence (proof), and Finding (the complete gap record).
 
 Architecture role: Findings are the core output of the audit. They flow
-from gap_detector (Phase 5) and deep_checks (Phase 6) into scoring_engine
+from gap_detector (Phase 5) and deep_checks (Phase 6) into tools/ranking.py
 (Phase 8), then into remediation_planner and comprehensive_exporter.
 The Finding model is the most cross-referenced type in the system.
 
@@ -18,11 +18,13 @@ Key design decisions:
 - R-QPS v2 (ADR-001): each finding carries one `pillars` list (R, Q, P,
   S or T) copied from its rule in rules/registry.json. The v1 per-finding
   Quadrant, Pyramid and Size tags were always empty and are removed.
-- Scoring dimensions (risk, usage, complexity, testability, roi) are on
+- Detector dimensions (risk, usage, complexity, testability, roi) are on
   Finding rather than a separate model because they're always 1:1 with
-  findings and the scoring_engine updates them in place.
-- priority_score defaults to 0.0 and is computed by scoring_engine, not
-  at creation time, because scoring requires all findings to exist first.
+  findings.
+- Ranking fields (impact, likelihood, exposure, tier) are None at creation
+  and set later by tools/ranking.py, because ranking needs every finding and
+  the repo's history first. The v1 weighted score and modifiers were
+  removed in LCN-15.
 
 See also: docs/architecture/master-spec.md section 5.3
 See also: docs/architecture/master-spec.md section 7 for R-QPS methodology
@@ -133,13 +135,8 @@ class Finding(BaseModel):
     complexity: int = Field(default=1, description="Code complexity score 1-5")
     testability: int = Field(default=1, description="Ease of testing score 1-5")
     roi: int = Field(default=1, description="Return on investment score 1-5")
-    priority_score: float = Field(default=0.0, description="Computed priority score")
     confidence: Confidence = Field(default=Confidence.MEDIUM, description="Confidence level")
     recommended_action: str = Field(default="", description="Suggested remediation")
-    modifiers_applied: list[str] = Field(
-        default_factory=list,
-        description="Priority modifier codes applied to this finding (e.g., 'CHANGED_NO_COV')",
-    )
     # R-QPS v2 ranking (LCN-10 step 4, ADR-001 decision 2). Set by
     # tools/ranking.py; None until a scan ranks the finding.
     impact: int | None = Field(default=None, description="How much the area matters, 1-5")

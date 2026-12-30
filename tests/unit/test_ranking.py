@@ -183,3 +183,25 @@ class TestScanScoresEveryStore:
         for f in findings:
             assert f["tier"] in TIERS
             assert f["exposure"] == f["impact"] * f["likelihood"]
+
+
+class TestRankKey:
+    """rank_key orders findings for plans and exports (LCN-15, replaces the v1 score sort)."""
+
+    def test_orders_by_tier_then_exposure(self) -> None:
+        from lacuna_mcp_server.tools.ranking import rank_key
+
+        later = _finding("a.py", id="TG-001", tier="LATER", exposure=6)
+        check = _finding("b.py", id="TG-002", tier="CHECK", exposure=20)
+        next_low = _finding("c.py", id="TG-003", tier="NEXT", exposure=8)
+        next_high = _finding("d.py", id="TG-004", tier="NEXT", exposure=12)
+        now = _finding("e.py", id="TG-005", tier="NOW", exposure=16)
+        ordered = sorted([later, check, next_low, next_high, now], key=rank_key)
+        assert [f.id for f in ordered] == ["TG-005", "TG-004", "TG-003", "TG-002", "TG-001"]
+
+    def test_unranked_findings_sort_last(self) -> None:
+        from lacuna_mcp_server.tools.ranking import rank_key
+
+        unranked = _finding("a.py", id="TG-001")
+        later = _finding("b.py", id="TG-002", tier="LATER", exposure=1)
+        assert [f.id for f in sorted([unranked, later], key=rank_key)] == ["TG-002", "TG-001"]

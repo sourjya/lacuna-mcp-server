@@ -232,27 +232,25 @@ Audit CI configuration for testing issues: matrix breadth, fail-fast, artifacts,
     8: """# Phase 8: Scoring, Remediation & Output
 
 ## Objective
-Score all findings, generate prioritized remediation plan, and export reports.
+Rank all findings, generate prioritized remediation plan, and export reports.
 
 ## Steps
-1. Run `score_all_findings` to apply priority scoring
-2. Review scoring weights and adjust if needed
-3. Run `generate_remediation_plan` for prioritized tiers (now/next/later)
-4. Run `generate_test_templates` for top findings
-5. Run `generate_pr_checklist` for actionable checklist
-6. Export with `export_audit_report`
+1. Run `execute_full_audit` (or the core `scan` tool): it ranks every finding
+   by impact x likelihood into NOW/NEXT/CHECK/LATER (R-QPS v2, ADR-001)
+2. Run `generate_remediation_plan` for prioritized tiers
+3. Run `generate_test_templates` for top findings
+4. Run `generate_pr_checklist` for actionable checklist
+5. Export with `export_audit_report`
 
 ## Tools to Use
-- `score_all_findings` - apply priority formula
-- `get_scoring_weights` / `set_scoring_weights` - review/adjust weights
 - `generate_remediation_plan` - prioritized remediation tiers
 - `generate_test_templates` - suggested test skeletons
 - `generate_pr_checklist` - PR checklist
 - `export_audit_report` - JSON + Markdown export
 
 ## Expected Outputs
-- All findings scored and prioritized
-- Remediation plan with now/next/later tiers
+- All findings ranked into v2 tiers
+- Remediation plan with now/next/check/later tiers
 - Test templates for top findings
 - JSON and Markdown reports exported to .lacuna/
 """,
@@ -457,7 +455,7 @@ def _execute_full_audit(directory: str = ".") -> str:
     """Run all audit phases end-to-end for CI integration.
 
     Executes a non-interactive audit: detects project stack, scans
-    inventory, runs gap detection, scores findings, and returns a
+    inventory, runs gap detection, ranks findings (R-QPS v2), and returns a
     summary. Designed for CI pipelines where interactive phase-by-phase
     guidance is not needed.
 
@@ -480,7 +478,6 @@ def _execute_full_audit(directory: str = ".") -> str:
     from lacuna_mcp_server.tools.gap_detector import _detect_gaps, _findings
     from lacuna_mcp_server.tools.local_gate_auditor import _audit_local_gates
     from lacuna_mcp_server.tools.project_context import _detect_project_stack, _set_project_context
-    from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
     from lacuna_mcp_server.tools.test_inventory import _run_inventory_scan
 
     lines = ["# Full Audit Report", ""]
@@ -545,14 +542,21 @@ def _execute_full_audit(directory: str = ".") -> str:
     lines.append(local_gate_result)
     lines.append("")
 
-    # Phase 8: Scoring
-    if _findings:
-        score_result = _score_all_findings()
-        lines.append("## Phase 8: Scoring")
-        lines.append(score_result)
+    # Phase 8: Ranking. R-QPS v2 impact x likelihood over every store (gap,
+    # CI, local gate), replacing the v1 weighted scorer (LCN-15, ADR-001).
+    from pathlib import Path
+
+    from lacuna_mcp_server.scan import collect_findings
+    from lacuna_mcp_server.tools.ranking import rank_findings, rank_key
+
+    ranked = collect_findings()
+    lines.append("## Phase 8: Ranking")
+    if ranked:
+        rank_findings(ranked, Path(directory))
+        for f in sorted(ranked, key=rank_key):
+            lines.append(f"- **{f.id}** [{f.tier}] {f.title} (exposure: {f.exposure})")
     else:
-        lines.append("## Phase 8: Scoring")
-        lines.append("No findings to score.")
+        lines.append("No findings to rank.")
 
     lines.append("")
     lines.append("---")
@@ -629,7 +633,7 @@ def register_tools(mcp: FastMCP) -> None:
         """Run all audit phases end-to-end in a single call.
 
         Designed for CI pipelines. Detects project stack, scans inventory,
-        maps tests to code, detects gaps, and scores findings. Returns a
+        maps tests to code, detects gaps, and ranks findings. Returns a
         complete audit summary. For interactive use, prefer the phase-by-phase
         workflow with get_test_gap_audit_plan instead.
         """

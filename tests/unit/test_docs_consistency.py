@@ -20,10 +20,7 @@ import pytest
 
 from lacuna_mcp_server.core_tools import _REGISTRY
 from lacuna_mcp_server.tools.local_gate_auditor import LOCAL_GATE_RULES
-from lacuna_mcp_server.tools.scoring_engine import (
-    TIER_NEXT_THRESHOLD,
-    TIER_NOW_THRESHOLD,
-)
+from lacuna_mcp_server.tools.ranking import NEXT_EXPOSURE, NOW_EXPOSURE
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES_PAGE = ROOT / "docs" / "guide" / "rules.md"
@@ -99,12 +96,14 @@ def test_rules_page_blocking_column_matches_code() -> None:
         assert cell.startswith(expected), f"{rule_id}: page says {cell!r}, code says {expected}"
 
 
-def test_rules_page_tier_thresholds_match_scoring_engine() -> None:
-    """The NOW/NEXT thresholds on rules.md and methodology.md match the code."""
+def test_rules_page_tier_cutoffs_match_ranking() -> None:
+    """The NOW/NEXT exposure cut-offs on rules.md and methodology.md match ranking.py (LCN-15)."""
     for page in (RULES_PAGE, ROOT / "docs" / "guide" / "methodology.md"):
         text = page.read_text(encoding="utf-8")
-        assert str(TIER_NOW_THRESHOLD) in text, f"{page.name} lacks NOW {TIER_NOW_THRESHOLD}"
-        assert str(TIER_NEXT_THRESHOLD) in text, f"{page.name} lacks NEXT {TIER_NEXT_THRESHOLD}"
+        now = f"exposure {NOW_EXPOSURE} or more"
+        nxt = f"exposure {NEXT_EXPOSURE} to {NOW_EXPOSURE - 1}"
+        assert now in text, f"{page.name} lacks {now!r}"
+        assert nxt in text, f"{page.name} lacks {nxt!r}"
 
 
 def test_readme_detection_rules_line_links_rules_page() -> None:

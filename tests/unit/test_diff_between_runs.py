@@ -11,8 +11,8 @@ from lacuna_mcp_server.tools.diff_between_runs import (
     _compare_runs,
     _load_previous_findings,
 )
-from lacuna_mcp_server.tools.gap_detector import _add_finding
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
+from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
+from tests.conftest import rank_gap_findings
 
 
 def _make_previous_run(tmp_path: Path) -> Path:
@@ -26,7 +26,7 @@ def _make_previous_run(tmp_path: Path) -> Path:
             "title": "Old finding still present",
             "summary": "s",
             "gap_type": "missing",
-            "priority_score": 3.5,
+            "tier": "NEXT",
             "confidence": "medium",
         },
         {
@@ -35,7 +35,7 @@ def _make_previous_run(tmp_path: Path) -> Path:
             "title": "Old finding now resolved",
             "summary": "s",
             "gap_type": "weak",
-            "priority_score": 2.0,
+            "tier": "LATER",
             "confidence": "low",
         },
     ]
@@ -80,7 +80,7 @@ class TestCompareRuns:
 
         # Current run has a finding not in previous
         _add_finding("integration", "Brand new gap", "s", "missing")
-        _score_all_findings()
+        rank_gap_findings()
 
         result = _compare_runs()
         assert "new" in result.lower()
@@ -92,7 +92,7 @@ class TestCompareRuns:
 
         # Current run has only TG-001 equivalent, TG-002 is gone
         _add_finding("unit", "Old finding still present", "s", "missing")
-        _score_all_findings()
+        rank_gap_findings()
 
         result = _compare_runs()
         assert "resolved" in result.lower()
@@ -103,7 +103,7 @@ class TestCompareRuns:
         _load_previous_findings(str(path))
 
         _add_finding("unit", "Old finding still present", "s", "missing")
-        _score_all_findings()
+        rank_gap_findings()
 
         result = _compare_runs()
         assert isinstance(result, str)
@@ -118,6 +118,27 @@ class TestCompareRuns:
         path = _make_previous_run(tmp_path)
         _load_previous_findings(str(path))
         _add_finding("unit", "t", "s", "missing")
-        _score_all_findings()
+        rank_gap_findings()
         result = _compare_runs()
         assert "#" in result
+
+
+class TestTierDelta:
+    """LCN-15: persisting findings show their v2 tier and any tier move."""
+
+    def test_persisting_finding_shows_tier_move(self, tmp_path: Path) -> None:
+        path = _make_previous_run(tmp_path)
+        _load_previous_findings(str(path))
+        _add_finding("unit", "Old finding still present", "s", "missing")
+        list(_findings.values())[0].tier = "NOW"
+        result = _compare_runs()
+        assert "(tier: NOW (was NEXT))" in result
+
+    def test_unchanged_tier_shows_no_move(self, tmp_path: Path) -> None:
+        path = _make_previous_run(tmp_path)
+        _load_previous_findings(str(path))
+        _add_finding("unit", "Old finding still present", "s", "missing")
+        list(_findings.values())[0].tier = "NEXT"
+        result = _compare_runs()
+        assert "(tier: NEXT)" in result
+        assert "was" not in result

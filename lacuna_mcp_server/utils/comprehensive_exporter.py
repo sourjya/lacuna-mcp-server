@@ -17,8 +17,8 @@ Key design decisions:
 - Imports from gap_detector and remediation_planner are deferred (inside
   functions) to avoid circular imports - those modules may import from
   utils/ during initialization.
-- Findings are sorted by priority_score descending so the most critical
-  issues appear first in both JSON and Markdown outputs.
+- Findings are sorted by R-QPS v2 tier, then exposure (ranking.rank_key),
+  so the most critical issues appear first in both JSON and Markdown outputs.
 - Timestamps use UTC to ensure consistent ordering across timezones.
 
 Internal flow:
@@ -83,12 +83,8 @@ def _export_audit_report(base_path: str) -> str:
     from lacuna_mcp_server.tools import test_inventory as inv_mod
     from lacuna_mcp_server.tools.gap_detector import _findings
     from lacuna_mcp_server.tools.project_context import _project_context
+    from lacuna_mcp_server.tools.ranking import rank_key
     from lacuna_mcp_server.tools.remediation_planner import _assumptions
-    from lacuna_mcp_server.tools.scoring_engine import (
-        TIER_NEXT_THRESHOLD,
-        TIER_NOW_THRESHOLD,
-        classify_tier,
-    )
     from lacuna_mcp_server.tools.suggest_mode import _suggested_templates
 
     lacuna_dir = ensure_lacuna_dir(base_path)
@@ -97,7 +93,8 @@ def _export_audit_report(base_path: str) -> str:
     # Build JSON report - findings sorted by priority so highest-risk items
     # appear first, matching the Markdown output order for consistency.
     findings_data = []
-    for f in sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True):
+    sorted_f = sorted(_findings.values(), key=rank_key)
+    for f in sorted_f:
         findings_data.append(f.model_dump(mode="json"))
 
     # Detected stack from project context
@@ -119,27 +116,22 @@ def _export_audit_report(base_path: str) -> str:
         "fuzz_targets": inv_mod._inventory_summary.fuzz_targets,
     }
 
-    # Remediation plan - tier findings into now/next/later
-    sorted_f = sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True)
-    now_findings = [f for f in sorted_f if f.priority_score >= TIER_NOW_THRESHOLD]
-    next_findings = [
-        f for f in sorted_f if TIER_NEXT_THRESHOLD <= f.priority_score < TIER_NOW_THRESHOLD
-    ]
-    later_findings = [f for f in sorted_f if f.priority_score < TIER_NEXT_THRESHOLD]
-
+    # Remediation plan - group by R-QPS v2 tier (ADR-001). Findings no scan
+    # has ranked (tier None) go under "later" with exposure None.
     def _tier_entry(f):  # noqa: ANN001, ANN202
-        return {"id": f.id, "title": f.title, "score": f.priority_score, "action": f.recommended_action}
+        return {"id": f.id, "title": f.title, "exposure": f.exposure, "action": f.recommended_action}
 
     remediation_plan = {
-        "now": [_tier_entry(f) for f in now_findings],
-        "next": [_tier_entry(f) for f in next_findings],
-        "later": [_tier_entry(f) for f in later_findings],
+        "now": [_tier_entry(f) for f in sorted_f if f.tier == "NOW"],
+        "next": [_tier_entry(f) for f in sorted_f if f.tier == "NEXT"],
+        "check": [_tier_entry(f) for f in sorted_f if f.tier == "CHECK"],
+        "later": [_tier_entry(f) for f in sorted_f if f.tier not in ("NOW", "NEXT", "CHECK")],
     }
 
     # PR checklist - items from NOW and NEXT tier findings
     pr_checklist = []
     for f in sorted_f:
-        if f.priority_score >= TIER_NEXT_THRESHOLD:
+        if f.tier in ("NOW", "NEXT"):
             pr_checklist.append({"item": f"{f.id}: {f.title}", "verified": False, "evidence": ""})
 
     # Audit mode from project context
@@ -164,8 +156,8 @@ def _export_audit_report(base_path: str) -> str:
     json_path = Path(lacuna_dir) / f"audit_report_{ts}.json"
     json_path.write_text(json.dumps(report, indent=2))
 
-    # Build Markdown report - tier thresholds (4.0/2.5) match the scoring
-    # engine's NOW/NEXT/LATER classification from the master spec section 8.
+    # Build Markdown report - tier labels are the R-QPS v2 tiers set by
+    # tools/ranking.py; "UNRANKED" marks a finding no scan has ranked.
     md_lines = [
         "# Lacuna Audit Report",
         "",
@@ -175,12 +167,11 @@ def _export_audit_report(base_path: str) -> str:
         "## Findings",
         "",
     ]
-    for f in sorted(_findings.values(), key=lambda x: x.priority_score, reverse=True):
-        tier = classify_tier(f.priority_score)
-        md_lines.append(f"### {f.id}: {f.title} [{tier}]")
+    for f in sorted_f:
+        md_lines.append(f"### {f.id}: {f.title} [{f.tier or 'UNRANKED'}]")
         md_lines.append(f"- **Category**: {f.category.value}")
         md_lines.append(f"- **Gap Type**: {f.gap_type.value}")
-        md_lines.append(f"- **Risk**: {f.risk} | **Score**: {f.priority_score:.1f}")
+        md_lines.append(f"- **Risk**: {f.risk} | **Exposure**: {f.exposure if f.tier else 'n/a'}")
         if f.recommended_action:
             md_lines.append(f"- **Action**: {f.recommended_action}")
         md_lines.append("")

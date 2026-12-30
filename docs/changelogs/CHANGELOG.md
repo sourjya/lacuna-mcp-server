@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### v1 weighted scorer removed (LCN-15)
+
+- **Breaking: six MCP tools removed** from the `full` profile (79 -> 73 tools): `score_all_findings`, `get_scoring_weights`, `set_scoring_weights`, `add_modifier_to_finding`, `remove_modifier_from_finding`, `list_priority_modifiers`. `tools/scoring_engine.py` is deleted.
+- **Breaking: `priority_score` and `modifiers_applied` removed** from findings. Old JSON files that carry them still load (extra keys are ignored).
+- **v2 tier everywhere**: `execute_full_audit` phase 8 now ranks every store with impact x likelihood (`## Phase 8: Ranking`). The remediation plan, test templates, PR checklist and `export_audit_report` sort by tier then exposure (`ranking.rank_key`) and add a CHECK group; the export's plan entries carry `exposure`, not `score`. The core `summary` no longer guesses a tier for unranked findings; it counts them as `unranked`. `compare_runs` shows each persisting finding's tier and any tier move.
+- Docs: rules, methodology, MCP tools, README and ADR-001 describe the v2 ranking only.
+
 ### Impact file housekeeping (LCN-16)
 
 - **`.gitignore`**: `.lacuna/impact.json` and `.lacuna/baseline.json` are no longer ignored, so teams can commit them. `findings.json`, `index.json` and `runs/` stay ignored. Covered by `tests/unit/test_gitignore.py`.

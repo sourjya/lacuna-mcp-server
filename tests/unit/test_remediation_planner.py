@@ -15,7 +15,7 @@ from lacuna_mcp_server.tools.remediation_planner import (
     _generate_test_templates,
     _list_assumptions,
 )
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
+from tests.conftest import rank_gap_findings
 
 
 def _seed_scored_findings() -> None:
@@ -29,7 +29,7 @@ def _seed_scored_findings() -> None:
     findings[0].complexity = 4
     findings[0].testability = 3
     findings[0].roi = 5
-    _score_all_findings()
+    rank_gap_findings()
 
 
 # ──────────────────────────────────────────────
@@ -127,3 +127,42 @@ class TestClear:
         _add_assumption("test")
         _clear_remediation()
         assert len(_assumptions) == 0
+
+
+# ──────────────────────────────────────────────
+# R-QPS v2 tiers (LCN-15: v1 weighted score removed)
+# ──────────────────────────────────────────────
+
+
+def _seed_tiered() -> dict[str, str]:
+    """Add one finding per v2 tier; return tier -> finding id."""
+    ids: dict[str, str] = {}
+    for tier, exposure in (("LATER", 4), ("CHECK", 16), ("NEXT", 9), ("NOW", 20)):
+        _add_finding("unit", f"{tier} gap", "s", "missing")
+        finding = list(_findings.values())[-1]
+        finding.tier = tier
+        finding.exposure = exposure
+        ids[tier] = finding.id
+    return ids
+
+
+class TestV2Tiers:
+    def test_plan_groups_by_v2_tier(self) -> None:
+        ids = _seed_tiered()
+        plan = _generate_remediation_plan()
+        sections = plan.split("\n## ")
+        for tier in ("NOW", "NEXT", "CHECK", "LATER"):
+            section = next(s for s in sections if s.startswith(tier))
+            assert ids[tier] in section, f"{tier} finding missing from its section"
+        assert "exposure: 20" in plan
+
+    def test_pr_checklist_takes_now_and_next_only(self) -> None:
+        ids = _seed_tiered()
+        checklist = _generate_pr_checklist()
+        assert ids["NOW"] in checklist and ids["NEXT"] in checklist
+        assert ids["LATER"] not in checklist and ids["CHECK"] not in checklist
+
+    def test_templates_start_with_now(self) -> None:
+        _seed_tiered()
+        templates = _generate_test_templates()
+        assert templates.index("NOW gap") < templates.index("NEXT gap")

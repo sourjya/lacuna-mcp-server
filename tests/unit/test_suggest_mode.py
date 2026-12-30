@@ -8,12 +8,12 @@ ground between review (read-only) and apply (writes files).
 
 from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
 from lacuna_mcp_server.tools.project_context import _set_project_context
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 from lacuna_mcp_server.tools.suggest_mode import (
     _suggest_ci_improvements,
     _suggest_fixture_design,
     _suggest_test_skeleton,
 )
+from tests.conftest import rank_gap_findings
 
 
 def _seed() -> str:
@@ -23,7 +23,7 @@ def _seed() -> str:
         "unit", "No test for auth.py", "Missing unit test for authentication module",
         "missing", risk=4, evidence_files=["src/auth.py"],
     )
-    _score_all_findings()
+    rank_gap_findings()
     return list(_findings.keys())[0]
 
 

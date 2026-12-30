@@ -66,8 +66,8 @@ per-finding tags.
   impact 5), LATER (the rest), CHECK (would be NOW or NEXT but confidence is
   low).
 - Effort orders work inside a tier only.
-- The weighted score, its weights, its modifiers and their five tools are
-  deleted. Findings from every store are scored (gap, CI, local gate), which
+- The weighted score, its weights, its modifiers and their six tools are
+  deleted (LCN-15). Findings from every store are scored (gap, CI, local gate), which
   closes LCN-9 item 13.
 
 ### 3. Impact is drafted, then confirmed by guided questions (accepted)
@@ -97,9 +97,10 @@ wins. Full design: [r-qps-v2.md, Setting impact](../research/r-qps-v2.md#setting
 `schema_version: "1.0"`.
 
 **Built (steps 3-6):** `lacuna_mcp_server/impact/` (draft, store, guided,
-upkeep) and `lacuna_mcp_server/tools/ranking.py`. Not built yet: deleting the
-v1 weighted scorer and its five tools (they still run beside the new tiers),
-and the "everything is critical" tie-break question.
+upkeep) and `lacuna_mcp_server/tools/ranking.py`. The v1 weighted scorer and
+its six tools are deleted (LCN-15); plans, exports, the full audit and the
+summary use the v2 tier. The "everything is critical" tie-break question is
+built for the terminal flow (LCN-17), not yet in the MCP tools.
 
 Readers in Kiro Rails: the `test-quality-hint` hook reads the `--format hints`
 text, not the JSON, so it is unaffected. `/review-test-quality` reads

@@ -17,20 +17,20 @@ from lacuna_mcp_server.tools.diff_between_runs import (
 # ──────────────────────────────────────────────
 
 RUN_1 = [
-    {"title": "No test for auth.py", "gap_type": "missing", "priority_score": 4.0},
-    {"title": "No test for db.py", "gap_type": "missing", "priority_score": 3.5},
-    {"title": "Low coverage: api.py", "gap_type": "weak", "priority_score": 2.0},
+    {"title": "No test for auth.py", "gap_type": "missing", "tier": "NOW"},
+    {"title": "No test for db.py", "gap_type": "missing", "tier": "NOW"},
+    {"title": "Low coverage: api.py", "gap_type": "weak", "tier": "LATER"},
 ]
 
 RUN_2 = [
-    {"title": "No test for auth.py", "gap_type": "missing", "priority_score": 4.0},
-    {"title": "Low coverage: api.py", "gap_type": "weak", "priority_score": 2.5},
-    {"title": "Flaky: test_payment", "gap_type": "brittle", "priority_score": 3.0},
+    {"title": "No test for auth.py", "gap_type": "missing", "tier": "NOW"},
+    {"title": "Low coverage: api.py", "gap_type": "weak", "tier": "NEXT"},
+    {"title": "Flaky: test_payment", "gap_type": "brittle", "tier": "NEXT"},
 ]
 
 RUN_3 = [
-    {"title": "Low coverage: api.py", "gap_type": "weak", "priority_score": 2.5},
-    {"title": "Flaky: test_payment", "gap_type": "brittle", "priority_score": 3.0},
+    {"title": "Low coverage: api.py", "gap_type": "weak", "tier": "NEXT"},
+    {"title": "Flaky: test_payment", "gap_type": "brittle", "tier": "NEXT"},
 ]
 
 

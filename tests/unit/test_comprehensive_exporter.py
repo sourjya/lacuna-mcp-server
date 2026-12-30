@@ -7,17 +7,17 @@ import json
 from pathlib import Path
 
 from lacuna_mcp_server.tools.gap_detector import _add_finding
-from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
 from lacuna_mcp_server.utils.comprehensive_exporter import (
     _export_audit_report,
     _export_findings_json,
 )
+from tests.conftest import rank_gap_findings
 
 
 def _seed() -> None:
     _add_finding("unit", "Missing test", "No test for app.py", "missing", risk=4)
     _add_finding("integration", "Weak API test", "Shallow assertions", "weak", risk=2)
-    _score_all_findings()
+    rank_gap_findings()
 
 
 # ──────────────────────────────────────────────
@@ -101,3 +101,25 @@ class TestExportFindingsJson:
         _seed()
         result = _export_findings_json(str(tmp_path))
         assert isinstance(result, str)
+
+
+class TestV2TierExport:
+    """Exports tier findings by R-QPS v2 tier (LCN-15)."""
+
+    def test_remediation_plan_uses_v2_tiers(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.tools.gap_detector import _findings
+
+        _add_finding("unit", "Now gap", "s", "missing")
+        _add_finding("unit", "Check gap", "s", "missing")
+        now, check = list(_findings.values())
+        now.tier, now.exposure = "NOW", 20
+        check.tier, check.exposure = "CHECK", 16
+        _export_audit_report(str(tmp_path))
+        report = json.loads(next((tmp_path / ".lacuna").glob("audit_report_*.json")).read_text())
+        plan = report["remediation_plan"]
+        assert [e["id"] for e in plan["now"]] == [now.id]
+        assert [e["id"] for e in plan["check"]] == [check.id]
+        assert plan["now"][0]["exposure"] == 20
+        assert [i["item"] for i in report["pr_checklist"]] == [f"{now.id}: Now gap"]
+        markdown = next((tmp_path / ".lacuna").glob("audit_report_*.md")).read_text()
+        assert f"{now.id}: Now gap [NOW]" in markdown

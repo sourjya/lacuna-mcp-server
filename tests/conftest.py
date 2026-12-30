@@ -31,7 +31,6 @@ def _clear_all_state() -> None:
     from lacuna_mcp_server.tools.local_gate_auditor import _clear_local_gate_findings
     from lacuna_mcp_server.tools.project_context import _clear_project_context
     from lacuna_mcp_server.tools.remediation_planner import _clear_remediation
-    from lacuna_mcp_server.tools.scoring_engine import _reset_weights
     from lacuna_mcp_server.tools.step_orchestrator import _reset_orchestrator
     from lacuna_mcp_server.tools.suggest_mode import _clear_suggestions
     from lacuna_mcp_server.tools.test_inventory import _clear_inventory
@@ -46,7 +45,6 @@ def _clear_all_state() -> None:
     _clear_remediation()
     _clear_previous_findings()
     _clear_suggestions()
-    _reset_weights()
     _reset_orchestrator()
 
 
@@ -61,3 +59,20 @@ def _reset_all_state():
     _clear_all_state()
     yield
     _clear_all_state()
+
+
+def rank_gap_findings() -> None:
+    """Rank every gap finding with R-QPS v2, as a scan would (LCN-15).
+
+    Test setup helper that replaces the deleted v1 scorer call.
+    Ranks against an empty temp directory: no impact file and no git
+    history, so every finding gets the assumed levels and a real v2 tier.
+    """
+    import tempfile
+    from pathlib import Path
+
+    from lacuna_mcp_server.tools.gap_detector import _findings
+    from lacuna_mcp_server.tools.ranking import rank_findings
+
+    with tempfile.TemporaryDirectory() as root:
+        rank_findings(list(_findings.values()), Path(root))
