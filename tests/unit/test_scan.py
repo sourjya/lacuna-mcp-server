@@ -389,3 +389,37 @@ class TestFindingPathBehaviour:
         from lacuna_mcp_server.scan import _finding_path
 
         assert _finding_path(self._finding()) == ""
+
+
+# ──────────────────────────────────────────────
+# LCN-9 item 8: lacuna scan reads coverage before gap detection
+# ──────────────────────────────────────────────
+
+
+class TestScanReadsCoverage:
+    """A covered file is not "no test"; a missing report is announced."""
+
+    def _repo(self, tmp_path: Path) -> None:
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "logic.py").write_text("def add(a, b):\n    return a + b\n")
+
+    def _unmapped(self, tmp_path: Path) -> list[str]:
+        doc = json.loads((tmp_path / ".lacuna" / "findings.json").read_text())
+        return [f["location"] for f in doc["findings"] if f["rule_id"] == "lacuna-unmapped-source"]
+
+    def test_without_coverage_file_is_flagged_and_scan_says_so(self, tmp_path: Path, capsys) -> None:
+        self._repo(tmp_path)
+        run_scan(str(tmp_path))
+        assert any("pkg/logic.py" in loc for loc in self._unmapped(tmp_path))
+        assert "no coverage report found" in capsys.readouterr().err
+
+    def test_covered_file_is_not_flagged(self, tmp_path: Path, capsys) -> None:
+        self._repo(tmp_path)
+        (tmp_path / "coverage.xml").write_text(
+            '<?xml version="1.0"?><coverage><sources><source>' + str(tmp_path) + "</source></sources>"
+            '<packages><package><classes><class filename="pkg/logic.py" line-rate="1.0" branch-rate="1.0">'
+            '<lines><line number="1" hits="1"/></lines></class></classes></package></packages></coverage>'
+        )
+        run_scan(str(tmp_path))
+        assert self._unmapped(tmp_path) == []
+        assert "coverage.xml" in capsys.readouterr().err

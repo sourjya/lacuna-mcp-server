@@ -506,6 +506,17 @@ def _execute_full_audit(directory: str = ".") -> str:
     lines.append(map_result)
     lines.append("")
 
+    # Phase 4: Coverage. Load the repo's own report (coverage.xml, lcov.info
+    # or coverage.json) keyed by inventory path, so gap detection can use
+    # real coverage instead of names alone (LCN-9 items 8-9).
+    from lacuna_mcp_server.tools.coverage_analyzer import _load_repo_coverage
+    from lacuna_mcp_server.tools.test_inventory import _source_entries
+
+    coverage_result = _load_repo_coverage(directory, [se.file_path for se in _source_entries.values()])
+    lines.append("## Phase 4: Coverage")
+    lines.append(coverage_result)
+    lines.append("")
+
     # Phase 5: Gap detection
     gap_result = _detect_gaps()
     lines.append("## Phase 5: Gap Detection")

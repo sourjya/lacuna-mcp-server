@@ -58,7 +58,7 @@
    "pillars": [
     "R"
    ],
-   "status": "interactive",
+   "status": "scan",
    "blocking": false,
    "asks": "Does the suite run most of this file?",
    "mitigates": "Shows code that can break without any test executing it.",
@@ -72,7 +72,7 @@
    "pillars": [
     "R"
    ],
-   "status": "interactive",
+   "status": "scan",
    "blocking": false,
    "asks": "Are the error paths exercised?",
    "mitigates": "Finds happy-path suites, where failures live in the branches nobody took.",

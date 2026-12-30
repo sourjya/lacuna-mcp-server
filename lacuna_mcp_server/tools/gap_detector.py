@@ -367,11 +367,15 @@ def _detect_unmapped_sources() -> None:
         Adds MISSING findings to _findings.
     """
     # Deferred imports to read cross-module state at call time.
-    from lacuna_mcp_server.tools.coverage_analyzer import _source_to_test_map
+    from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages, _source_to_test_map
     from lacuna_mcp_server.tools.test_inventory import _source_entries
 
     for se in _source_entries.values():
-        if se.file_path not in _source_to_test_map and not _has_nothing_to_test(se.file_path):
+        # A file is mapped by name (static map) or by coverage: any executed
+        # line means some test runs it (LCN-9 item 8). Low coverage is the
+        # job of lacuna-low-coverage, not of this rule.
+        covered = se.file_path in _file_coverages and _file_coverages[se.file_path].lines_covered > 0
+        if se.file_path not in _source_to_test_map and not covered and not _has_nothing_to_test(se.file_path):
             _add_finding(
                 category="unit",
                 title=f"No test for {se.file_path}",

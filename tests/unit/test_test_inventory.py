@@ -275,3 +275,13 @@ class TestTestFileNeedsFolderOrTestFunction:
         tests, sources = self._scan(tmp_path, files)
         assert tests == {"src/a.test.ts"}
         assert "src/b.test.ts" in sources
+
+    def test_test_words_in_comments_or_strings_do_not_count(self, tmp_path) -> None:
+        """Dogfood (LCN-9): a `#[test]` comment or a generated `describe(` string is not a test."""
+        files = {
+            "pkg/tools/test_inventory.py": "# Rust `#[test]` or JS `it(` calls\ndef scan():\n    return 1\n",
+            "pkg/utils/test_skeleton.py": 'TEMPLATE = (\n    f"describe(x, () => {{\\n"\n)\n',
+        }
+        tests, sources = self._scan(tmp_path, files)
+        assert tests == set()
+        assert set(files) <= sources

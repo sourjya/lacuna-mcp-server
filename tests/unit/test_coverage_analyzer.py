@@ -308,3 +308,103 @@ class TestQueryTools:
         assert len(_file_coverages) == 0
         assert len(_test_to_source_map) == 0
         assert len(_source_to_test_map) == 0
+
+
+# ──────────────────────────────────────────────
+# LCN-9 items 8-9: the scan finds coverage and matches its paths
+# ──────────────────────────────────────────────
+
+
+def _cobertura(sources: list[str], files: dict[str, float]) -> str:
+    """Build a minimal Cobertura report with <source> roots and classes."""
+    src = "".join(f"<source>{s}</source>" for s in sources)
+    classes = "".join(
+        f'<class filename="{name}" line-rate="{rate}" branch-rate="{rate}"><lines>'
+        f'<line number="1" hits="1"/></lines></class>'
+        for name, rate in files.items()
+    )
+    return f'<?xml version="1.0"?><coverage><sources>{src}</sources><packages><package><classes>{classes}</classes></package></packages></coverage>'
+
+
+class TestRepoCoverageLoading:
+    """_load_repo_coverage finds a report, re-keys paths and reports gaps."""
+
+    def _load(self, tmp_path: Path, inventory: list[str], report_name: str, report: str) -> str:
+        from lacuna_mcp_server.tools.coverage_analyzer import _load_repo_coverage
+
+        (tmp_path / report_name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / report_name).write_text(report)
+        return _load_repo_coverage(str(tmp_path), inventory)
+
+    def test_no_report_says_so(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages, _load_repo_coverage
+
+        message = _load_repo_coverage(str(tmp_path), ["pkg/a.py"])
+        assert "no coverage report found" in message
+        assert _file_coverages == {}
+
+    def test_cobertura_source_root_resolves_short_names(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
+
+        report = _cobertura([str(tmp_path / "lacuna_mcp_server")], {"cli.py": 0.8})
+        message = self._load(tmp_path, ["lacuna_mcp_server/cli.py"], "coverage.xml", report)
+        assert set(_file_coverages) == {"lacuna_mcp_server/cli.py"}
+        assert "coverage.xml" in message
+
+    def test_longest_suffix_match_when_root_is_elsewhere(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
+
+        report = _cobertura(["/ci/build/checkout/src"], {"pkg/cli.py": 0.8})
+        self._load(tmp_path, ["src/pkg/cli.py", "other/cli.py"], "coverage.xml", report)
+        assert set(_file_coverages) == {"src/pkg/cli.py"}
+
+    def test_unmatched_and_ambiguous_files_are_reported(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
+
+        report = _cobertura(["/elsewhere"], {"gone.py": 0.5, "cli.py": 0.5})
+        message = self._load(tmp_path, ["a/cli.py", "b/cli.py"], "coverage.xml", report)
+        assert _file_coverages == {}
+        assert "2 unmatched" in message
+        assert "gone.py" in message
+
+    def test_lcov_absolute_paths_are_made_relative(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
+
+        report = f"TN:\nSF:{tmp_path}/src/app.js\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n"
+        self._load(tmp_path, ["src/app.js"], "coverage/lcov.info", report)
+        assert set(_file_coverages) == {"src/app.js"}
+
+    def test_coverage_py_json_is_read(self, tmp_path: Path) -> None:
+        import json
+
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
+
+        report = json.dumps({"files": {"pkg/a.py": {"summary": {
+            "covered_lines": 3, "num_statements": 4, "num_branches": 2, "covered_branches": 1}}}})
+        self._load(tmp_path, ["pkg/a.py"], "coverage.json", report)
+        fc = _file_coverages["pkg/a.py"]
+        assert fc.line_rate == 0.75
+        assert fc.branch_rate == 0.5
+
+
+class TestCoberturaWithoutBranchData:
+    """Dogfood (LCN-9): a report made without --cov-branch has no branch data."""
+
+    def test_branches_valid_zero_means_branch_rate_unknown(self) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _parse_cobertura_xml
+
+        # coverage.py 7 writes branches-valid="0" branch-rate="0" without --cov-branch.
+        xml = _cobertura([], {"a.py": 0.9}).replace('branch-rate="0.9"', 'branch-rate="0"')
+        xml = xml.replace("<coverage>", '<coverage branches-valid="0" branch-rate="0">')
+        assert _parse_cobertura_xml(xml)[0].branch_rate == -1.0
+
+    def test_branch_lines_keep_reported_rate(self) -> None:
+        from lacuna_mcp_server.tools.coverage_analyzer import _parse_cobertura_xml
+
+        xml = (
+            '<?xml version="1.0"?><coverage><packages><package><classes>'
+            '<class filename="a.py" line-rate="0.9" branch-rate="0.25"><lines>'
+            '<line number="1" hits="1" branch="true" condition-coverage="25% (1/4)"/>'
+            "</lines></class></classes></package></packages></coverage>"
+        )
+        assert _parse_cobertura_xml(xml)[0].branch_rate == 0.25

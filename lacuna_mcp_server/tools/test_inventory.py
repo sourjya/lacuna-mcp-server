@@ -94,12 +94,20 @@ _TEST_PATTERNS: list[re.Pattern[str]] = [
 # source modules named test_*.py (Lacuna's own tools/test_inventory.py) were
 # counted as tests and never checked for gaps.
 _TEST_DIRS: frozenset[str] = frozenset({"test", "tests", "__tests__", "spec", "specs", "testing"})
-# One test definition in any supported language: Python `def test_`, Go
-# `func TestX`, Rust `#[test]`, or a JS/TS `it(` / `test(` / `describe(` call.
-_TEST_DEFINITION = re.compile(
-    r"^\s*(async\s+)?def\s+test|^\s*func\s+Test|#\[test\]|(^|[^\w.])(it|test|describe)\s*\(",
-    re.MULTILINE,
-)
+# One test definition per language, matched only against files of that
+# language and only at the start of a line, so a comment such as
+# "Rust `#[test]`" or a generated JS template string in a Python file does
+# not count (found dogfooding LCN-9 on Lacuna itself).
+_JS_TEST = re.compile(r"^\s*(it|test|describe)\s*\(", re.MULTILINE)
+_TEST_DEFINITION: dict[str, re.Pattern[str]] = {
+    ".py": re.compile(r"^\s*(async\s+)?def\s+test", re.MULTILINE),
+    ".go": re.compile(r"^func\s+Test", re.MULTILINE),
+    ".rs": re.compile(r"^\s*#\[test\]", re.MULTILINE),
+    ".js": _JS_TEST,
+    ".jsx": _JS_TEST,
+    ".ts": _JS_TEST,
+    ".tsx": _JS_TEST,
+}
 
 # Map directory name fragments to test levels. When a test file's path
 # contains one of these directory names, it is classified at that level.
@@ -218,7 +226,8 @@ def _is_test_file(rel_path: str, content: str | None = None) -> bool:
     if content is None:
         return True
     in_test_dir = any(part.lower() in _TEST_DIRS for part in Path(rel_path).parts[:-1])
-    return in_test_dir or bool(_TEST_DEFINITION.search(content))
+    pattern = _TEST_DEFINITION.get(Path(rel_path).suffix.lower())
+    return in_test_dir or bool(pattern and pattern.search(content))
 
 
 def _detect_level(rel_path: str) -> TestLevel:

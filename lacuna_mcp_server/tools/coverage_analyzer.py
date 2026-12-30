@@ -40,6 +40,7 @@ See also: tools/gap_detector.py for the gap detection that consumes Phase 3-4 ou
 
 from __future__ import annotations
 
+import json
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -96,6 +97,7 @@ def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
     """
     root = ET.fromstring(content)
     results: list[FileCoverage] = []
+    no_branch_data = root.get("branches-valid") == "0"
 
     for cls in root.iter("class"):
         filename = cls.get("filename", "")
@@ -106,6 +108,12 @@ def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
         # because some coverage tools report inaccurate summary rates.
         lines = cls.findall(".//line")
         lines_total = len(lines)
+        # A report made without branch measurement (pytest-cov without
+        # --cov-branch) still writes branch-rate="0", with branches-valid="0"
+        # on the root. The rate is then unknown, not zero; -1.0 keeps
+        # weak-branch checks from flagging every file (found dogfooding LCN-9).
+        if no_branch_data:
+            branch_rate = -1.0
         lines_covered = sum(1 for ln in lines if int(ln.get("hits", "0")) > 0)
 
         results.append(FileCoverage(
@@ -245,6 +253,170 @@ def _ingest_coverage_report(file_path: str) -> str:
         _file_coverages[fc.file_path] = fc
 
     return f"Ingested {len(coverages)} file(s) from {path.name} ({fmt} format)."
+
+
+# ──────────────────────────────────────────────
+# Repo coverage loading for `lacuna scan` (LCN-9 items 8-9)
+# ──────────────────────────────────────────────
+
+# Report locations the scan looks for, in order; the first one found wins.
+# coverage.py writes coverage.xml / coverage.json, Istanbul and most JS
+# runners write coverage/lcov.info.
+COVERAGE_REPORT_CANDIDATES: tuple[str, ...] = (
+    "coverage.xml",
+    "coverage/cobertura-coverage.xml",
+    "lcov.info",
+    "coverage/lcov.info",
+    "coverage.json",
+)
+
+# Cap on unmatched paths named in the status line so it stays one line.
+_UNMATCHED_SHOWN = 5
+# Status line from the last _load_repo_coverage call, printed by `lacuna scan`.
+# Holds a one-element list so callers that imported it see updates.
+_coverage_status: list[str] = []
+
+
+def _parse_coverage_py_json(content: str) -> list[FileCoverage]:
+    """Parse coverage.py's `coverage json` report into FileCoverage rows.
+
+    Args:
+        content: Raw JSON text with a top-level "files" mapping.
+
+    Returns:
+        One FileCoverage per file. Branch rate is -1.0 when the report has
+        no branch data, matching the LCOV convention.
+
+    Raises:
+        ValueError: if the text is not JSON or has no "files" mapping.
+    """
+    data = json.loads(content)
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
+        raise ValueError("not a coverage.py JSON report")
+    rows = []
+    for name, entry in data["files"].items():
+        summary = entry.get("summary", {})
+        statements = summary.get("num_statements", 0)
+        covered = summary.get("covered_lines", 0)
+        branches = summary.get("num_branches", 0)
+        rows.append(FileCoverage(
+            file_path=name,
+            line_rate=covered / statements if statements else 0.0,
+            branch_rate=summary.get("covered_branches", 0) / branches if branches else -1.0,
+            lines_covered=covered,
+            lines_total=statements,
+        ))
+    return rows
+
+
+def _cobertura_sources(content: str) -> list[str]:
+    """Return the <source> roots of a Cobertura report (empty for others)."""
+    try:
+        return [el.text.strip() for el in ET.fromstring(content).iter("source") if el.text]
+    except ET.ParseError:
+        return []
+
+
+def _match_inventory_path(
+    report_path: str, roots: list[str], repo_root: Path, inventory: set[str]
+) -> str | None:
+    """Map one report path to an inventory path, or None.
+
+    Tries, in order: the path joined to each Cobertura source root (or used
+    as is) and made relative to the repo root; then the inventory path that
+    shares the longest trailing run of path parts with it. A tie on the
+    longest suffix is ambiguous and returns None rather than a guess.
+
+    Args:
+        report_path: File path as written in the coverage report.
+        roots: Cobertura <source> roots; empty for LCOV and JSON.
+        repo_root: Absolute repo root of the scan.
+        inventory: Repo-relative source paths from the inventory.
+    """
+    resolved_root = repo_root.resolve()
+    for base in [*roots, ""]:
+        candidate = Path(base) / report_path if base else Path(report_path)
+        if candidate.is_absolute():
+            try:
+                candidate = candidate.resolve().relative_to(resolved_root)
+            except ValueError:
+                continue
+        rel = candidate.as_posix()
+        if rel in inventory:
+            return rel
+    parts = Path(report_path).parts
+    best_len, best = 0, []
+    for path in inventory:
+        own = Path(path).parts
+        common = 0
+        while common < min(len(parts), len(own)) and parts[-1 - common] == own[-1 - common]:
+            common += 1
+        if common > best_len:
+            best_len, best = common, [path]
+        elif common == best_len and common:
+            best.append(path)
+    return best[0] if len(best) == 1 else None
+
+
+def _load_repo_coverage(repo_root: str, inventory: list[str]) -> str:
+    """Load the repo's coverage report and record the status line.
+
+    Thin wrapper over _read_repo_coverage that keeps the status for the
+    scan output (see _coverage_status).
+    """
+    status = _read_repo_coverage(repo_root, inventory)
+    _coverage_status[:] = [status]
+    return status
+
+
+def _read_repo_coverage(repo_root: str, inventory: list[str]) -> str:
+    """Find the repo's coverage report and load it keyed by inventory path.
+
+    Justification: the "no test" hint says "by name or coverage", but the
+    scan never read coverage (LCN-9 item 8), and report paths rarely equal
+    inventory paths (`cli.py` vs `lacuna_mcp_server/cli.py`, item 9).
+
+    Args:
+        repo_root: Scan root.
+        inventory: Repo-relative source paths found by the inventory scan.
+
+    Returns:
+        One status line for the scan output: the report used and how many
+        files matched, with unmatched paths named; or that none was found.
+
+    Side effects:
+        Replaces _file_coverages entries with inventory-keyed rows.
+    """
+    root = Path(repo_root)
+    report = next((root / name for name in COVERAGE_REPORT_CANDIDATES if (root / name).is_file()), None)
+    if report is None:
+        return "coverage: no coverage report found (looked for " + ", ".join(COVERAGE_REPORT_CANDIDATES) + ")"
+    rel_report = report.relative_to(root).as_posix()
+    content = report.read_text(errors="ignore")
+    try:
+        if report.suffix == ".json":
+            rows, roots = _parse_coverage_py_json(content), []
+        elif _detect_format(content) == "lcov":
+            rows, roots = _parse_lcov(content), []
+        else:
+            rows, roots = _parse_cobertura_xml(content), _cobertura_sources(content)
+    except (ValueError, ET.ParseError) as exc:
+        return f"coverage: could not read {rel_report}: {exc}"
+    known = set(inventory)
+    unmatched = []
+    for fc in rows:
+        match = _match_inventory_path(fc.file_path, roots, root, known)
+        if match is None:
+            unmatched.append(fc.file_path)
+            continue
+        fc.file_path = match
+        _file_coverages[match] = fc
+    line = f"coverage: loaded {rel_report} ({len(rows) - len(unmatched)} file(s) matched"
+    if unmatched:
+        shown = ", ".join(sorted(unmatched)[:_UNMATCHED_SHOWN])
+        more = " ..." if len(unmatched) > _UNMATCHED_SHOWN else ""
+        line += f", {len(unmatched)} unmatched: {shown}{more}"
+    return line + ")"
 
 
 def _build_static_test_map() -> str:
@@ -587,6 +759,7 @@ def _clear_coverage_data() -> str:
     _source_to_test_map.clear()
     _per_test_data.clear()
     _file_to_tests.clear()
+    _coverage_status.clear()
     return "Coverage data cleared."
 
 

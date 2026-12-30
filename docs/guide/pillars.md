@@ -8,7 +8,7 @@ Every check exists to answer a question. This page groups the checks by the pill
 
 | Pillar | The question it asks | In `lacuna scan` | MCP only | Planned |
 |---|---|:---:|:---:|:---:|
-| **Risk** | If this code broke, how bad would it be, and how likely is it? | 1 | 7 | 2 |
+| **Risk** | If this code broke, how bad would it be, and how likely is it? | 3 | 5 | 2 |
 | **Quadrant** | Which kinds of testing are we not doing? | 1 | 2 | 1 |
 | **Pyramid** | Is the mix of narrow and broad tests affordable? | 1 | 0 | 4 |
 | **Size** | Is each test as isolated as it should be? | 1 | 12 | 1 |
@@ -29,13 +29,13 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | Check | Gap | It asks | How it helps |
 |---|---|---|---|
 | Source file with no test<br>`lacuna-unmapped-source` | missing | Does any test target this file? | Points at code nobody set out to test. Today it matches by file name only, so read it as a lead, not proof. |
+| Line coverage under 50%<br>`lacuna-low-coverage` | weak | Does the suite run most of this file? | Shows code that can break without any test executing it. |
+| High line, low branch coverage<br>`lacuna-weak-branches` | weak | Are the error paths exercised? | Finds happy-path suites, where failures live in the branches nobody took. |
 
 ### Risk: Runs only through the MCP server's `full` profile
 
 | Check | Gap | It asks | How it helps |
 |---|---|---|---|
-| Line coverage under 50%<br>`lacuna-low-coverage` | weak | Does the suite run most of this file? | Shows code that can break without any test executing it. |
-| High line, low branch coverage<br>`lacuna-weak-branches` | weak | Are the error paths exercised? | Finds happy-path suites, where failures live in the branches nobody took. |
 | Covered only by unrelated tests<br>`lacuna-incidental-coverage` | weak | Is this file covered on purpose? | Separates deliberate tests from code that merely ran on the way to something else. |
 | High-value file worth mutating<br>`lacuna-mutation-candidate` | weak | Would the tests notice a fault here? | Aims expensive mutation runs at code where a silent fault costs most. |
 | Parser with no fuzz or property test<br>`lacuna-no-fuzz-test` | missing | Has this parser seen hostile input? | Finds edge cases that hand-written examples do not think of. |

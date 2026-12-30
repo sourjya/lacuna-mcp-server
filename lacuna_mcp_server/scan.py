@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime
@@ -570,6 +571,12 @@ def run_scan(
     # gate that checked nothing must not report a clean pass.
     if files_checked() == 0:
         raise RuntimeError(f"no files were checked under {root}; nothing to scan")
+    # Say which coverage report was used, or that none was found (LCN-9
+    # item 8). stderr keeps stdout's hints and JSON formats unchanged.
+    from lacuna_mcp_server.tools.coverage_analyzer import _coverage_status
+
+    for status in _coverage_status:
+        print(status, file=sys.stderr)
     # The audit always runs on the whole repo. Keep the unscoped set: the
     # stale-baseline check must compare against every finding, or a scoped
     # run reports out-of-scope baseline entries as stale and fails.
