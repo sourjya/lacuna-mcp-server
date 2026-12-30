@@ -218,3 +218,46 @@ class TestWeakBranchCoverageBehaviour:
 
     def test_ignores_missing_branch_data(self) -> None:
         assert self._run(nobranch=(0.95, -1.0)) == []
+
+
+# ──────────────────────────────────────────────
+# LCN-9 item 10: "no test" skips files with nothing to test
+# ──────────────────────────────────────────────
+
+
+class TestUnmappedSkipsNonCode:
+    """lacuna-unmapped-source must not fire on files with nothing to test."""
+
+    def _unmapped(self, tmp_path, files: dict[str, str]) -> set[str]:
+        from lacuna_mcp_server.tools.gap_detector import _detect_unmapped_sources
+        from lacuna_mcp_server.tools.project_context import _set_project_context
+        from lacuna_mcp_server.tools.test_inventory import _add_source_entry
+
+        _set_project_context(description="t", repo_root=str(tmp_path))
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            _add_source_entry(rel, "Python", len(text.splitlines()))
+        _detect_unmapped_sources()
+        return {f.evidence.files[0] for f in _findings.values() if f.rule_id == "lacuna-unmapped-source"}
+
+    def test_real_module_is_flagged(self, tmp_path) -> None:
+        assert self._unmapped(tmp_path, {"pkg/logic.py": "def add(a, b):\n    return a + b\n"}) == {"pkg/logic.py"}
+
+    def test_init_with_only_imports_is_skipped(self, tmp_path) -> None:
+        text = '"""Package."""\nfrom .logic import add\n__all__ = ["add"]\n'
+        assert self._unmapped(tmp_path, {"pkg/__init__.py": text}) == set()
+
+    def test_conftest_is_skipped(self, tmp_path) -> None:
+        text = "import pytest\n\n@pytest.fixture\ndef db():\n    return 1\n"
+        assert self._unmapped(tmp_path, {"conftest.py": text}) == set()
+
+    def test_tests_docs_examples_folders_are_skipped(self, tmp_path) -> None:
+        code = "def run():\n    return 1\n"
+        files = {"tests/helpers.py": code, "docs/conf.py": code, "examples/demo.py": code}
+        assert self._unmapped(tmp_path, files) == set()
+
+    def test_init_with_logic_is_flagged(self, tmp_path) -> None:
+        text = "def setup():\n    return 1\n"
+        assert self._unmapped(tmp_path, {"pkg/__init__.py": text}) == {"pkg/__init__.py"}

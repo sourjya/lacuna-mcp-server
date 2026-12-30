@@ -37,6 +37,9 @@ See also: tools/test_inventory.py for _source_entries and _test_entries
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 from lacuna_mcp_server.models.finding_models import (
     Confidence,
 )
@@ -304,6 +307,53 @@ def _detect_gaps() -> str:
     return f"# Gap Detection Complete\n\nDetected {new_count} new finding(s). Total: {len(_findings)}."
 
 
+# Folders whose files are not product code: their own tests, docs builds
+# and examples. "No test for this file" there is noise (LCN-9 item 10).
+_NON_PRODUCT_DIRS: frozenset[str] = frozenset({"test", "tests", "docs", "doc", "examples", "example"})
+# Files that hold test setup rather than code under test.
+_NON_PRODUCT_FILES: frozenset[str] = frozenset({"conftest.py"})
+
+
+def _has_nothing_to_test(file_path: str) -> bool:
+    """Return True when a source file is not worth a "no test" finding.
+
+    Skips files under test, docs or example folders, pytest conftest files,
+    and Python files with no executable statements: a module made only of a
+    docstring, imports, `pass` and dunder assignments (`__all__`, ...), the
+    usual `__init__.py`. Anything unreadable or unparsable counts as code,
+    so a finding is never dropped by accident.
+
+    Args:
+        file_path: Source path relative to the project's repo_root.
+
+    Returns:
+        True if the file should be skipped by the unmapped-source check.
+    """
+    from lacuna_mcp_server.tools.project_context import _project_context
+
+    rel = Path(file_path)
+    if rel.name in _NON_PRODUCT_FILES or any(p.lower() in _NON_PRODUCT_DIRS for p in rel.parts[:-1]):
+        return True
+    if rel.suffix != ".py":
+        return False
+    try:
+        tree = ast.parse((Path(_project_context.repo_root or ".") / rel).read_text(errors="ignore"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom, ast.Pass)):
+            continue
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            continue  # docstring or bare literal
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and all(
+            isinstance(t, ast.Name) and t.id.startswith("__") and t.id.endswith("__") for t in targets
+        ):
+            continue
+        return False
+    return True
+
+
 def _detect_unmapped_sources() -> None:
     """Create MISSING findings for source files with no test mapping.
 
@@ -321,7 +371,7 @@ def _detect_unmapped_sources() -> None:
     from lacuna_mcp_server.tools.test_inventory import _source_entries
 
     for se in _source_entries.values():
-        if se.file_path not in _source_to_test_map:
+        if se.file_path not in _source_to_test_map and not _has_nothing_to_test(se.file_path):
             _add_finding(
                 category="unit",
                 title=f"No test for {se.file_path}",

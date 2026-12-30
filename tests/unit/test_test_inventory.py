@@ -237,3 +237,41 @@ class TestSummaryAndClear:
     def test_clear_returns_confirmation(self) -> None:
         result = _clear_inventory()
         assert isinstance(result, str)
+
+
+# ──────────────────────────────────────────────
+# LCN-9 item 11: a test_*.py name alone does not make a test
+# ──────────────────────────────────────────────
+
+
+class TestTestFileNeedsFolderOrTestFunction:
+    """Source files named test_*.py (tools/test_inventory.py) stay source."""
+
+    def _scan(self, tmp_path, files: dict[str, str]) -> tuple[set[str], set[str]]:
+        from lacuna_mcp_server.tools.test_inventory import _run_inventory_scan, _source_entries, _test_entries
+
+        for rel, text in files.items():
+            path = tmp_path / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        _run_inventory_scan(str(tmp_path))
+        return ({e.file_path for e in _test_entries.values()}, {e.file_path for e in _source_entries.values()})
+
+    def test_source_named_test_star_is_source(self, tmp_path) -> None:
+        tests, sources = self._scan(tmp_path, {"pkg/tools/test_inventory.py": "def scan():\n    return 1\n"})
+        assert "pkg/tools/test_inventory.py" in sources
+        assert tests == set()
+
+    def test_file_in_tests_folder_is_test(self, tmp_path) -> None:
+        tests, _ = self._scan(tmp_path, {"tests/test_helpers.py": "import os\n"})
+        assert tests == {"tests/test_helpers.py"}
+
+    def test_file_with_test_function_is_test(self, tmp_path) -> None:
+        tests, _ = self._scan(tmp_path, {"pkg/test_add.py": "def test_add():\n    assert 1 + 1 == 2\n"})
+        assert tests == {"pkg/test_add.py"}
+
+    def test_js_spec_outside_test_folder_needs_a_test_call(self, tmp_path) -> None:
+        files = {"src/a.test.ts": "it('adds', () => { expect(1).toBe(1) })\n", "src/b.test.ts": "export const x = 1\n"}
+        tests, sources = self._scan(tmp_path, files)
+        assert tests == {"src/a.test.ts"}
+        assert "src/b.test.ts" in sources

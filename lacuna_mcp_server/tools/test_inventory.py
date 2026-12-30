@@ -24,7 +24,8 @@ Key design decisions:
 
 Internal flow:
     1. _run_inventory_scan walks the directory tree respecting _SKIP_DIRS
-    2. Each file is classified as test or source based on _TEST_PATTERNS
+    2. Each file is classified as test or source: a _TEST_PATTERNS name
+       plus a test folder or a test definition (LCN-9 item 11)
     3. Test files get level/size inferred from directory names
     4. Source files get language detected from file extension
     5. CI configs and coverage artifacts are found via glob patterns
@@ -87,6 +88,18 @@ _TEST_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"[^/]*_test\.go$"),           # Go: *_test.go
     re.compile(r"[^/]*_test\.rs$"),           # Rust: *_test.rs
 ]
+
+# A file whose name matches _TEST_PATTERNS is only a test when it also sits in
+# a test folder or defines at least one test (LCN-9 item 11). Without this,
+# source modules named test_*.py (Lacuna's own tools/test_inventory.py) were
+# counted as tests and never checked for gaps.
+_TEST_DIRS: frozenset[str] = frozenset({"test", "tests", "__tests__", "spec", "specs", "testing"})
+# One test definition in any supported language: Python `def test_`, Go
+# `func TestX`, Rust `#[test]`, or a JS/TS `it(` / `test(` / `describe(` call.
+_TEST_DEFINITION = re.compile(
+    r"^\s*(async\s+)?def\s+test|^\s*func\s+Test|#\[test\]|(^|[^\w.])(it|test|describe)\s*\(",
+    re.MULTILINE,
+)
 
 # Map directory name fragments to test levels. When a test file's path
 # contains one of these directory names, it is classified at that level.
@@ -183,20 +196,29 @@ _SKIP_DIRS: set[str] = {
 # ──────────────────────────────────────────────
 
 
-def _is_test_file(rel_path: str) -> bool:
-    """Check if a file path matches any known test file naming pattern.
+def _is_test_file(rel_path: str, content: str | None = None) -> bool:
+    """Check if a file is a test: test name plus a test folder or a test.
 
     Justification:
-        Path-based classification is fast and language-agnostic, avoiding
-        the need to parse file contents during the scan phase.
+        The name alone misclassifies source modules named test_*.py. A real
+        test either lives in a test folder or defines a test, so a name
+        match must be confirmed by one of the two (LCN-9 item 11).
 
     Args:
         rel_path: File path relative to the scan root.
+        content: File text. When None, only the name is checked (callers
+            that classify paths without reading files keep the old rule).
 
     Returns:
-        True if the path matches any pattern in _TEST_PATTERNS.
+        True if the name matches _TEST_PATTERNS and, when content is given,
+        the file is under a test folder or defines a test.
     """
-    return any(p.search(rel_path) for p in _TEST_PATTERNS)
+    if not any(p.search(rel_path) for p in _TEST_PATTERNS):
+        return False
+    if content is None:
+        return True
+    in_test_dir = any(part.lower() in _TEST_DIRS for part in Path(rel_path).parts[:-1])
+    return in_test_dir or bool(_TEST_DEFINITION.search(content))
 
 
 def _detect_level(rel_path: str) -> TestLevel:
@@ -300,7 +322,12 @@ def _run_inventory_scan(directory: str = ".") -> str:
 
         lang = _EXT_TO_LANG[ext]
 
-        if _is_test_file(rel):
+        try:
+            text = path.read_text(errors="ignore")
+        except OSError:
+            text = ""
+
+        if _is_test_file(rel, text):
             level = _detect_level(rel)
             size = _DEFAULT_SIZE.get(level, TestSize.SMALL)
             tid = _test_id_gen.next()
@@ -317,10 +344,7 @@ def _run_inventory_scan(directory: str = ".") -> str:
                 test_roots.add(parts[0])
         else:
             sid = _source_id_gen.next()
-            try:
-                line_count = len(path.read_text(errors="ignore").splitlines())
-            except OSError:
-                line_count = 0
+            line_count = len(text.splitlines())
             _source_entries[sid] = SourceEntry(
                 id=sid,
                 file_path=rel,
