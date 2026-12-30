@@ -4,6 +4,7 @@
 
 ### Documentation
 
+- README reshaped into a ~600-word landing page with badges and a doc index. Full content moved to `docs/guide/` (install, scan CLI, detection rules, MCP tools, credits) with a guide index. New `docs/guide/kiro-rails-integration.md` mirrors the Kiro Rails side. Scan CLI page notes planned run history (`.lacuna/runs/`) and `trend.html` reports.
 - README rewritten for v1.0: `lacuna scan` CLI, scan modes, contract v1.0 (findings.json, hints, exit codes, baseline ratchet), local gate audit, tool profiles, install. Architecture doc gains the scan pipeline and profile-based registration.
 
 ## v1.0 — 2026-12-30

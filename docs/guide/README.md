@@ -1,0 +1,14 @@
+# Lacuna guide
+
+[Back to the README](../../README.md)
+
+The full Lacuna documentation, one topic per page. Read them in this order if you are new; jump to any page if you are not.
+
+| # | Page | What you will find |
+|---|------|--------------------|
+| 1 | [Install](install.md) | How to install the `lacuna` CLI with pip or uv, and how to connect the MCP server to Kiro, Claude Desktop, Cline, Cursor or any MCP client. Also covers the development setup and code layout. |
+| 2 | [The `lacuna scan` CLI](scan-cli.md) | Every flag, the three scan modes, exit codes and the 3-line hint format. Defines the v1.0 `findings.json` contract, the baseline ratchet, output files and the planned history and trend reports. |
+| 3 | [Detection rules](rules.md) | The six gap types, the local gate rules LG-01 to LG-06 and which of them block. Explains R-QPS tagging and how the priority score picks NOW, NEXT and LATER. |
+| 4 | [MCP server tools](mcp-tools.md) | The `core` and `full` tool profiles, the guided 8-phase audit, the review, suggest and apply modes, coverage report formats and the list of all 79 tools. |
+| 5 | [Lacuna and Kiro Rails](kiro-rails-integration.md) | How Lacuna pairs with Kiro Rails: Kiro Rails prevents test defects, Lacuna detects the ones that got in. Includes a rule-by-rule map and setup for using both. |
+| 6 | [Credits](credits.md) | The testing research behind R-QPS (risk-based testing, the Agile Testing Quadrants, the test pyramid, Google test sizes) and the phased-audit pattern. |
