@@ -13,14 +13,15 @@
 v1 R-QPS put four tags on every finding. Only Risk was ever set. Quadrant,
 Pyramid and Size were empty on every finding, and four of the five scoring
 inputs were always 1. On six public repos all 764 findings landed in LATER.
-A backtest gave the v1 signal an AUC of 0.46 (a coin flip is 0.50). The
-research pack has the numbers.
+A backtest gave the v1 signal an Area Under the ROC Curve (AUC) of 0.46
+(a coin flip is 0.50; 1.0 is perfect ranking). The research pack has the
+numbers.
 
 ## Decision Drivers
 
 - Rank findings so the ones that matter come first, and prove it with a backtest.
 - Stop printing tags that carry no information.
-- Name the question the best checks (LG-01, LG-02) already ask: would a failure be seen?
+- Name the question the best checks — LG-01 (a piped command hides its exit code) and LG-02 (a failure is swallowed by `|| true` or similar) — already ask: would a failure be seen?
 - No setup step people must do by hand: they will not do it.
 
 ## Considered Options
