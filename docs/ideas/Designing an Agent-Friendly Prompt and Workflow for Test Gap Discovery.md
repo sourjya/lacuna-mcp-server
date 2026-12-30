@@ -1,5 +1,7 @@
 # Designing an Agent-Friendly Prompt and Workflow for Test Gap Discovery
 
+> **Archived draft (LCN-12, 2026-12-30).** This research draft is kept for history only. Its citation markers (such as `【65†L61-L69】` or `turn16view4`) came from the tool that wrote it and point nowhere; they cannot be followed. Do not cite this file. The current research is [`docs/research/r-qps-v2.md`](../research/r-qps-v2.md).
+
 ## Executive Summary
 
 The strongest design for a testing-coverage and quality auditor is a **single, read-only manager agent** with a strict output contract, explicit tool-use rules, bounded scope, and a requirement to show evidence before making recommendations. Official guidance from entity["company","OpenAI","ai company"] and entity["organization","Anthropic","ai research company"] converges on the same fundamentals: define the role clearly, make tool expectations explicit, structure prompts with tagged sections, use schema-constrained outputs, and iterate with evals rather than gut feel. OpenAI also recommends maximizing a single agent’s capabilities before splitting into multi-agent orchestration, because additional agents add complexity and overhead. citeturn16view4turn17view4turn18view1turn18view2turn16view2turn17view3

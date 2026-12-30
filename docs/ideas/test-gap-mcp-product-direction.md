@@ -31,11 +31,13 @@ Code coverage is the most widely used proxy for test quality. It is also a poor 
 
 *"Coverage is not strongly correlated with test suite effectiveness." - Inozemtseva and Holmes, ICSE 2014*
 
+This result is not settled. Chen et al. ("Revisiting the relationship between fault detection, test adequacy criteria, and test set size", ASE 2020) dispute how the 2014 study handled test-suite size, and argue its method can understate how much coverage matters. The design rule below does not depend on who is right: coverage locates, it does not judge.
+
 This finding has direct consequences for any tool that reports test health. A project at 85% line coverage can have a test suite that misses half of its real faults. Coverage locates unexecuted code; it does not measure whether the executed code is meaningfully checked. That distinction is the core insight driving this tool's design.
 
 ## 2.2 Changed code is disproportionately dangerous
 
-Teamscale, in a published study conducted with Munich Re across two production releases, found that untested changed code has a 5x higher defect probability than tested code, and that over 50% of code changes went untested through a structured, multi-stage testing process. The gap between 'code that exists' and 'code that changed and was not tested' is where most production defects originate.
+Teamscale, in a published study conducted with Munich Re across two production releases, found that untested changed code has a 5x higher defect probability than unchanged code (the comparison is with code that did not change, not with tested code), and that over 50% of code changes went untested through a structured, multi-stage testing process. The gap between 'code that exists' and 'code that changed and was not tested' is where most production defects originate.
 
 ## 2.3 Flaky tests erode trust structurally
 
@@ -152,7 +154,7 @@ Build a map from test files to the production code paths they exercise. Use Tree
 
 ## Phase 5 - Dynamic evidence collection
 
-Where the stack supports it, collect per-test coverage. Coverage.py's dynamic context feature (--cov-context=test_function) and pytest-cov's equivalent answer the real question: which tests executed which lines? This phase turns the static map's inferences into observable evidence. Coverage is treated as a locator, not a verdict - a line executed is not a line adequately tested.
+Where the stack supports it, collect per-test coverage. pytest-cov's `--cov-context=test` (or coverage.py's `dynamic_context = test_function` setting) answers the real question: which tests executed which lines? This phase turns the static map's inferences into observable evidence. Coverage is treated as a locator, not a verdict - a line executed is not a line adequately tested.
 
 ## Phase 6 - Gap detection and classification
 
@@ -288,7 +290,7 @@ The tool selects the narrowest viable toolchain after detecting the project's st
 
 ## 10.2 Dynamic coverage with per-test context
 
--   Python: coverage.py with --cov-context=test_function + pytest-cov. Produces per-test line attribution.
+-   Python: coverage.py + pytest-cov with `--cov-context=test` (pytest-cov rejects `test_function`; that value belongs in coverage.py's `dynamic_context` setting). Produces per-test line attribution.
 -   JavaScript / TypeScript: Jest (--coverage) or Vitest (--coverage). Both support Istanbul-compatible output.
 -   Java / JVM: JaCoCo (mvn test jacoco:report). Standard coverage format, integrates with SonarQube and CI coverage diff.
 -   Rust: source-based coverage via -C instrument-coverage, reported with LLVM tooling.
@@ -407,6 +409,7 @@ All claims in this paper are grounded in primary sources. The following are cite
 ## Empirical research
 
 -   Inozemtseva, L. and Holmes, R. (2014). Coverage Is Not Strongly Correlated with Test Suite Effectiveness. ICSE 2014. ACM Distinguished Paper Award. doi:10.1145/2568225.2568271
+-   Chen, Y. T. et al. (2020). Revisiting the Relationship Between Fault Detection, Test Adequacy Criteria, and Test Set Size. ASE 2020.
 -   Luo, Q. et al. (2014). An Empirical Analysis of Flaky Tests. FSE 2014. Primary taxonomy for flaky test root causes.
 -   Eck, M. et al. (2019). Understanding Flaky Tests: The Developer's Perspective. ESEC/FSE 2019. Extended taxonomy with four additional root-cause categories.
 -   Jia, Y. and Harman, M. (2011). An Analysis and Survey of the Development of Mutation Testing. IEEE Transactions on Software Engineering.

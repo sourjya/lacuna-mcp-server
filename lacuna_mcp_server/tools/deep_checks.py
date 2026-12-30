@@ -392,13 +392,17 @@ def _clear_deep_checks() -> str:
 # ──────────────────────────────────────────────
 
 # Language-to-tool mapping for mutation testing. Each entry provides
-# the tool name, install command, and run command template.
+# the tool name, install command, and run command template. An optional
+# `target_setup` names a config change needed before a targeted run.
 _MUTATION_TOOLS: dict[str, dict[str, str]] = {
     "Python": {
         "tool": "mutmut",
         "install": "pip install mutmut",
         "run": "mutmut run",
-        "run_targeted": "mutmut run --paths-to-mutate={module}",
+        # mutmut 3 removed --paths-to-mutate; the target is a config key.
+        # Verified against mutmut 3.10 configuration.py (LCN-12).
+        "run_targeted": "mutmut run",
+        "target_setup": "add `source_paths = {module}` to the `[mutmut]` section of `setup.cfg`",
         "report": "mutmut results",
         "docs": "https://mutmut.readthedocs.io/",
     },
@@ -480,6 +484,10 @@ def _get_mutation_testing_commands(target_module: str = "") -> str:
         lines.append("")
 
         if target_module:
+            # Some tools (mutmut 3) take the target from config, not the CLI.
+            if "target_setup" in tool:
+                lines.append(f"**Set target**: {tool['target_setup'].format(module=target_module)}")
+                lines.append("")
             cmd = tool["run_targeted"].format(module=target_module)
             lines.append(f"**Run (targeted)**: `{cmd}`")
         else:

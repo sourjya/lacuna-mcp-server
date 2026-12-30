@@ -56,7 +56,15 @@ The scan output is a stable contract for tools that consume it.
 
 ### `.lacuna/findings.json`
 
-Written on every scan, to `.lacuna/` in the scanned repo. It is deterministic: findings are sorted by fingerprint, keys are sorted and there are no timestamps, so two scans of the same tree are byte-identical. Add `.lacuna/` to your `.gitignore`; commit only the baseline if you use one (for example `!.lacuna/baseline.json`).
+Written on every full scan, to `.lacuna/` in the scanned repo (`--changed` and `--file` write `findings.scoped.json` instead). It is deterministic: findings are sorted by fingerprint, keys are sorted and there are no timestamps, so two scans of the same tree are byte-identical.
+
+Ignore the folder's contents in `.gitignore`, but keep the files you commit. Ignore `.lacuna/*`, not `.lacuna/`: git never looks inside an ignored folder, so a `!` line for a file in it has no effect.
+
+```gitignore
+.lacuna/*
+!.lacuna/baseline.json
+!.lacuna/impact.json   # planned in R-QPS v2; harmless until then
+```
 
 ```json
 {
@@ -114,7 +122,7 @@ A bare JSON list also works. A missing file is an empty baseline.
 
 ## Output files
 
-All output goes to `.lacuna/` in the scanned repo (gitignore it):
+All output goes to `.lacuna/` in the scanned repo (ignore it with `.lacuna/*` and un-ignore the baseline; see [above](#lacunafindingsjson)):
 
 ```
 .lacuna/

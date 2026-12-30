@@ -47,6 +47,21 @@ class TestMutationTestingCommands:
         result = _get_mutation_testing_commands(target_module="src/auth.py")
         assert "auth" in result
 
+    def test_targeted_python_uses_mutmut3_config(self) -> None:
+        """mutmut 3 removed --paths-to-mutate; the target goes in setup.cfg (LCN-12)."""
+        _project_context.languages = [Language.PYTHON]
+        result = _get_mutation_testing_commands(target_module="src/auth.py")
+        assert "--paths-to-mutate" not in result
+        assert "source_paths = src/auth.py" in result
+        assert "[mutmut]" in result and "setup.cfg" in result
+
+    def test_targeted_js_has_no_setup_line(self) -> None:
+        """Tools that take the target on the command line get no setup line."""
+        _project_context.languages = [Language.JAVASCRIPT]
+        result = _get_mutation_testing_commands(target_module="src/auth.ts")
+        assert "**Set target**" not in result
+        assert "--mutate 'src/auth.ts'" in result
+
     def test_no_languages_set(self) -> None:
         """Should handle no languages gracefully."""
         result = _get_mutation_testing_commands()

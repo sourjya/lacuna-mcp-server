@@ -1,5 +1,7 @@
 # Lacuna Self-Audit: Dogfood Report
 
+> **Correction (LCN-12, 2026-12-30).** The "Meta" section below says the all-LATER result "validates the scoring formula". It does not. No finding could have scored above LATER: four of the five scoring inputs are always 1, so even risk 5 scores 2.2 (LATER threshold is 2.5). An all-LATER result was the only possible outcome and proves nothing about the formula. The same pattern held across six public repos (764 findings, all LATER; see [R-QPS v2](../research/r-qps-v2.md)).
+
 > **Date**: 2026-05-21
 > **Version**: v0.3.1 (76 tools, 426 tests)
 > **Auditor**: Lacuna auditing itself
