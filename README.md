@@ -6,7 +6,7 @@
 
 **Find the missing pieces in your test suite.**
 
-Lacuna audits codebases for testing gaps: missing, weak, redundant, brittle, slow or misconfigured tests, and CI or local gates that hide failures. Coverage percentages create false confidence. Teams ship code with 80%+ line coverage that still has no negative-path tests on critical logic, flaky tests masking regressions, and gates that swallow failures with `|| true`. Lacuna finds those gaps.
+Lacuna audits codebases for testing gaps: missing, weak, brittle or misconfigured tests (redundant and slow checks are planned), and CI or local gates that hide failures. Coverage percentages create false confidence. Teams ship code with 80%+ line coverage that still has no negative-path tests on critical logic, flaky tests masking regressions, and gates that swallow failures with `|| true`. Lacuna finds those gaps.
 
 ```
                  +--> lacuna scan ---------> .lacuna/findings.json + 3-line hints + exit code

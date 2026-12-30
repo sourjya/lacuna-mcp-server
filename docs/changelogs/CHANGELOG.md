@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Scan improvements (LCN-9, items 8-12, 14-16)
+
+- **Coverage (8, 9)**: `lacuna scan` reads `coverage.xml`, `coverage/cobertura-coverage.xml`, `lcov.info`, `coverage/lcov.info` or `coverage.json`, matches report paths to repo files (Cobertura `<source>` roots, then longest unique path ending) and prints a one-line status on stderr naming unmatched files or saying none was found. Covered files no longer get "no test"; low-coverage and weak-branch rules now run in the scan. Reports without branch data no longer flag every file as weak-branches.
+- **No-test noise (10)**: `lacuna-unmapped-source` skips tests, docs and examples folders, `conftest.py` and Python files with no executable statements.
+- **Test detection (11)**: a test-named file is a test only in a test folder or when it defines a test (per language, at line start), so `tools/test_inventory.py` is source again.
+- **Test-code checks (12)**: Python `ast` checks for no assertion, fixed sleep and live HTTP run in the scan with the Semgrep rule IDs. The Kiro Rails hook fix (print a line on exit 2) is a patch in `docs/fleet-updates/kiro-rails-test-quality-hint-exit2.patch` (KRL-113).
+- **CI checks (14)**: only CI files that run a test command are checked; `lacuna-ci-fail-fast` is removed (GitHub defaults fail-fast to true).
+- **Agent findings (15)**: the `add_finding` MCP tool stores `source: model`.
+- **Docs (16)**: `redundant` and `slow` are marked planned.
+
 ### Research and guide corrections (LCN-12)
 
 - **Coverage contexts**: research docs say `--cov-context=test` for pytest-cov; `test_function` only as coverage.py's `dynamic_context` setting.

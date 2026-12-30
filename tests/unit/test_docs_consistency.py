@@ -113,3 +113,16 @@ def test_readme_detection_rules_line_links_rules_page() -> None:
         line for line in (ROOT / "README.md").read_text().splitlines() if line.startswith("- **Detection rules:**")
     )
     assert "docs/guide/rules.md" in line
+
+
+def test_gap_types_with_no_check_are_marked_planned() -> None:
+    """LCN-9 item 16: no rule produces `redundant` or `slow` yet, so the docs say planned.
+
+    Uses the registry: a gap type is live when any non-planned rule has it.
+    """
+    live = {rule["gap_type"] for rule in _REGISTRY.values() if rule["status"] != "planned"}
+    text = RULES_PAGE.read_text(encoding="utf-8")
+    for gap in ("redundant", "slow"):
+        row = next(line for line in text.splitlines() if line.lower().startswith(f"| **{gap}"))
+        if gap not in live:
+            assert "planned" in row.lower(), f"rules.md row for {gap} must say planned: {row}"

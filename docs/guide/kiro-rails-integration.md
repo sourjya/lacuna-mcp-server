@@ -6,7 +6,7 @@ How the two tools fit together. Each works alone; together they cover both sides
 
 ## What each does on its own
 
-- **Lacuna** works *after* the defect. It scans an existing codebase for test gaps (missing, weak, brittle, slow or redundant tests) and for broken local gates. Its `lacuna scan` CLI calls no model and writes `.lacuna/findings.json` (see [The `lacuna scan` CLI](scan-cli.md)).
+- **Lacuna** works *after* the defect. It scans an existing codebase for test gaps (missing, weak and brittle tests; slow and redundant are planned) and for broken local gates. Its `lacuna scan` CLI calls no model and writes `.lacuna/findings.json` (see [The `lacuna scan` CLI](scan-cli.md)).
 - **[Kiro Rails](https://github.com/sourjya/kiro-rails)** works *before* the defect. Steering files tell the agent how to write tests and gates. Hooks check the work on save, on commit and when the agent stops.
 
 ## Where they overlap

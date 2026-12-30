@@ -14,12 +14,12 @@ Every finding has one gap type. The type says what kind of fix it needs.
 |----------|---------------|---------|-----------|
 | **Missing** | No test exists for the code, or for a kind of risk (speed, bad input) | `src/auth.py` has no test | Write the test |
 | **Weak** | A test exists but proves little | Checks status 200, never the body | Strengthen assertions, cover branches |
-| **Redundant** | Several tests check the same thing | 5 tests on one happy path | Merge or delete |
+| **Redundant** (planned) | Several tests check the same thing | 5 tests on one happy path | Merge or delete |
 | **Brittle** | The test can fail for reasons unrelated to the code | `sleep()`, shared state, real network | Isolate it |
-| **Slow** | The test is too slow for its level | A unit test that hits a real database | Move it to the right level |
+| **Slow** (planned) | The test is too slow for its level | A unit test that hits a real database | Move it to the right level |
 | **Misconfigured** | CI or a local gate undermines the tests | `make test \| tee log` without `pipefail` | Fix the gate |
 
-Redundant and Slow have no automatic rule yet; they come from the guided audit (`full` profile), where an agent adds them as `source: model` findings.
+Redundant and Slow are **planned**: no `lacuna scan` rule produces them yet (see `redundant-group` and `size-mismatch` on [Pillars](pillars.md)). Today they come only from the guided audit (`full` profile), where an agent adds them as `source: model` findings.
 
 ## Rule registry
 
@@ -31,7 +31,7 @@ Redundant and Slow have no automatic rule yet; they come from the guided audit (
 
 | Rule ID | Gap type | Detects | Risk | Blocking | Fix | Files checked |
 |---------|----------|---------|:---:|:---:|-----|---------------|
-| `lacuna-unmapped-source` | missing | No test maps to a source file by name or coverage | 2 | No | Add a test file that imports and exercises it | Source files + coverage report |
+| `lacuna-unmapped-source` | missing | No test maps to a source file by name or coverage (skips tests/docs/examples, `conftest.py`, files with no executable code) | 2 | No | Add a test file that imports and exercises it | Source files + coverage report |
 | `lacuna-low-coverage` | weak | Line coverage below the 50% floor | 3 | No | Add tests for the main branches | Coverage report (`coverage.xml`, lcov) |
 | `lacuna-weak-branches` | weak | High line coverage, branch coverage below 50% | 3 | No | Test the untaken branches | Coverage report |
 | `lacuna-incidental-coverage` | weak | Only unrelated tests run the file; none targets it | 2 | No | Add a test that imports and asserts on it | Coverage contexts |
@@ -74,7 +74,7 @@ LG-01 and LG-02 read shell commands token by token, so quoted text and comments 
 
 ### Test anti-pattern rules (Semgrep)
 
-Bundled in `lacuna_mcp_server/rules/*.yml`, run with Semgrep, and read by `explain_rule`.
+Bundled in `lacuna_mcp_server/rules/*.yml`, run with Semgrep through the MCP server, and read by `explain_rule`. Three of them also run in `lacuna scan` as Python `ast` checks with the same rule IDs: `lacuna-no-assertion`, `lacuna-hardcoded-sleep` and `lacuna-real-http-requests` (see [test-code checks](scan-cli.md#test-code-checks)).
 
 | Rule ID | Gap type | Detects | Semgrep severity | Blocking | Files checked |
 |---------|----------|---------|:---:|:---:|---------------|

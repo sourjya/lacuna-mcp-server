@@ -30,6 +30,26 @@ lacuna scan [DIR] [--changed REF] [--file PATH]
 
 Every mode runs the same audit (stack detection, inventory, test mapping, gap detection, CI audit, local gate audit, scoring) and then filters findings to the scope. Deep checks (mutation, flakiness, fuzz) are interactive and run only through the MCP server (see [MCP tools](mcp-tools.md)).
 
+## Coverage
+
+Before it looks for gaps, the scan reads the repo's own coverage report, the first it finds of `coverage.xml`, `coverage/cobertura-coverage.xml`, `lcov.info`, `coverage/lcov.info` or `coverage.json` (coverage.py JSON). Lacuna does not run your tests; generate the report first (for example `pytest --cov --cov-branch --cov-report=xml`).
+
+Report paths are matched to the repo's files: Cobertura `<source>` roots first, then the longest unique path ending, so `cli.py` under a `lacuna_mcp_server` source root becomes `lacuna_mcp_server/cli.py`. The scan prints one line on stderr:
+
+```
+coverage: loaded coverage.xml (40 file(s) matched)
+coverage: loaded coverage.xml (38 file(s) matched, 2 unmatched: tools/a.py, utils/b.py)
+coverage: no coverage report found (looked for coverage.xml, ...)
+```
+
+With coverage, a file with any executed line no longer gets `lacuna-unmapped-source`, and `lacuna-low-coverage` and `lacuna-weak-branches` run. A report made without branch measurement (`branches-valid="0"`) gives no branch findings.
+
+## Test-code checks
+
+The scan also reads Python test files with `ast` and reports a test with no assertion (`lacuna-no-assertion`), a fixed `sleep(N)` (`lacuna-hardcoded-sleep`) or a call to a literal http(s) URL with `requests`, `httpx` or `urlopen` (`lacuna-real-http-requests`), each at its exact line. These are the hints the Kiro Rails save hook shows.
+
+A file counts as a test when its name looks like one (`test_*.py`, `*_test.py`, `*.test.ts`, ...) **and** it sits in a test folder or defines a test. "No test for this file" skips tests, docs and examples folders, `conftest.py` and Python files with no executable statements (such as an `__init__.py` of imports).
+
 ## Exit codes
 
 | Code | Meaning |
