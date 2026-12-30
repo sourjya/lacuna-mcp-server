@@ -140,6 +140,16 @@ class Finding(BaseModel):
         default_factory=list,
         description="Priority modifier codes applied to this finding (e.g., 'CHANGED_NO_COV')",
     )
+    # R-QPS v2 ranking (LCN-10 step 4, ADR-001 decision 2). Set by
+    # tools/ranking.py; None until a scan ranks the finding.
+    impact: int | None = Field(default=None, description="How much the area matters, 1-5")
+    likelihood: int | None = Field(default=None, description="How likely the file is to break, 1-5")
+    exposure: int | None = Field(default=None, description="impact x likelihood, 1-25")
+    tier: str | None = Field(default=None, description="NOW, NEXT, LATER or CHECK")
+    impact_assumed: bool = Field(
+        default=False, description="True while the impact level is drafted, not confirmed by a person"
+    )
+    rank_notes: list[str] = Field(default_factory=list, description="Plain notes on how the rank was set")
     rule_id: str = Field(default="unknown", description="Stable ID of the rule that fired")
     why: str = Field(
         default="No rationale provided.",

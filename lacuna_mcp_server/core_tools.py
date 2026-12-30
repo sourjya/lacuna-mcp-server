@@ -124,14 +124,16 @@ def _summary() -> str:
     from lacuna_mcp_server.tools.scoring_engine import classify_tier
 
     by_gap = Counter(f.gap_type.value for f in findings)
-    by_tier = Counter(classify_tier(f.priority_score) for f in findings)
+    # R-QPS v2 tier when the scan ranked the finding (ADR-001 step 4);
+    # the v1 score tier only for findings no ranked scan has touched.
+    by_tier = Counter(f.tier or classify_tier(f.priority_score) for f in findings)
     by_module = Counter(_module_for(f) for f in findings)
 
     lines = ["# Lacuna Summary", "", f"Total: {len(findings)} finding(s)", "", "## By gap type"]
     for gap_type, count in sorted(by_gap.items()):
         lines.append(f"- {gap_type}: {count}")
     lines.extend(["", "## By tier"])
-    for tier in ("NOW", "NEXT", "LATER"):
+    for tier in ("NOW", "NEXT", "LATER", "CHECK"):
         lines.append(f"- {tier}: {by_tier.get(tier, 0)}")
     lines.extend(["", "## By module"])
     for module, count in by_module.most_common(8):
@@ -223,6 +225,9 @@ def _scan(detectors: list[str] | None = None, scope: str = ".") -> str:
     _score_all_findings()
 
     findings = collect_findings()
+    from lacuna_mcp_server.tools.ranking import rank_findings
+
+    rank_findings(findings, root)
     report = write_findings(root, findings).resolve()
     return f"Scan complete: {len(findings)} finding(s). Report: {report}"
 

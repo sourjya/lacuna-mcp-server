@@ -594,6 +594,11 @@ def run_scan(
     # stale-baseline check must compare against every finding, or a scoped
     # run reports out-of-scope baseline entries as stale and fails.
     all_findings = collect_findings()
+    # R-QPS v2 (ADR-001 step 4): rank every store before scoping, so a
+    # scoped run ranks a finding exactly as the full run does.
+    from lacuna_mcp_server.tools.ranking import rank_findings
+
+    rank_findings(all_findings, root)
     findings = _scope_findings(all_findings, root, changed, file_path)
 
     baseline_path = Path(baseline) if baseline else root / ".lacuna" / _BASELINE_FILENAME
@@ -622,12 +627,15 @@ def run_scan(
     if output_format == "json":
         print(json.dumps(build_findings_document(findings, root), indent=2, sort_keys=True))
     else:
+        from lacuna_mcp_server.tools.ranking import TIER_ORDER
+
+        # Blocking first, then by tier, then highest exposure (ADR-001).
         ordered = sorted(
             findings,
             key=lambda f: (
                 not (f.blocking and f.source == "tool"),
-                -f.risk,
-                -f.priority_score,
+                TIER_ORDER.get(f.tier or "LATER", len(TIER_ORDER)),
+                -(f.exposure or 0),
                 _fingerprint_of(f),
             ),
         )
