@@ -125,8 +125,10 @@ Their line matcher flagged quoted text and comments and missed `|| :` or
 token by token and makes both advisory until a full shell parser lands.
 
 **Which rules may block.** A blocking finding fails `lacuna scan`
-(exit code 1), so it must be both deterministic and unambiguous. A pipe without
-`pipefail` or an `|| true` on a test command hides failures in every case.
+(exit code 1), so it must be both deterministic and unambiguous. In v1.0.1 no
+rule blocks. LG-01 and LG-02 are the only candidates: a pipe without
+`pipefail` or an `|| true` on a test command hides failures in every case, so
+they will block again once a full shell parser makes their matches reliable.
 LG-03 to LG-06 are real risks but can have legitimate exceptions (an optional
 integration fixture, a deliberately lenient tsconfig), so they report without
 failing the gate.

@@ -50,7 +50,7 @@ The scan writes `.lacuna/findings.json` and exits `1` when a new blocking findin
 
 - **`lacuna scan` CLI:** a deterministic, model-free scan for CI pipelines, git hooks and editors. This is the primary interface. Scan a whole repo, only changed files, or one file.
 - **`lacuna-mcp-server`:** an [MCP server](https://modelcontextprotocol.io/) your AI coding agent uses to read findings (`core` profile, 5 tools) or run a guided 8-phase audit (`full` profile, 79 tools).
-- **Detection rules:** six gap types, local gate rules LG-01 to LG-06, and R-QPS tags (Risk, Quadrant, Pyramid, Size) with a priority score on every finding. [Methodology](docs/guide/methodology.md) explains why each gap type and gate rule exists, and how R-QPS and the weighted score decide what to fix first.
+- **Detection rules:** six gap types, local gate rules LG-01 to LG-06, and a priority score on every finding. Each finding carries an R-QPS risk score; the Quadrant, Pyramid and Size tags are not filled in yet. The [rule registry](docs/guide/rules.md) lists every rule with its risk, fix and whether it blocks. [Methodology](docs/guide/methodology.md) explains why each gap type and gate rule exists, and how R-QPS and the weighted score decide what to fix first.
 
 ## Works with your tool
 

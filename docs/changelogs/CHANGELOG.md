@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Docs: rule registry and corrections (LCN-11, LCN-12)
+
+- **Rule registry**: `docs/guide/rules.md` now lists every rule ID in the code (4 coverage, 5 deep-check, 5 hosted CI, LG-01 to LG-06, 12 Semgrep) with gap type, risk, fix, files checked and blocking. States that no rule blocks in v1.0.1 and that only the Risk part of R-QPS is filled in today.
+- **Corrections**: README no longer says every finding has full R-QPS tags; methodology and the guide index no longer say LG-01/LG-02 block; code comments in `local_gate_auditor.py` and `remediation_planner.py` (NOW threshold is 3.5, not 4.0) match the code.
+- **Docs check**: `tests/unit/test_docs_consistency.py` fails on broken links or stale versions (0.3.1, 1.0.0) in README.md and `docs/guide/`, on a rule missing from `rules.md`, on a wrong LG blocking cell, or on drifted tier thresholds.
+
 ### Gate Fixes (v1.0.1)
 
 - **Install**: `mcp[cli]` pinned to `>=1.6.0,<2` (2.x removed `mcp.server.fastmcp`, so a fresh install without `uv.lock` could not start). Tool modules import the SDK through `utils/mcp_compat.py`, so `lacuna scan` runs even when the MCP SDK is missing or incompatible.

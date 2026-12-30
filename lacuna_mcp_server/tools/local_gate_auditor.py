@@ -3,8 +3,8 @@
 The hosted CI audit (ci_auditor.py) reads workflow files. This module covers
 the gates a developer actually runs: Makefile targets, shell scripts, git
 hooks, `.ci-config`, test fixtures and tsconfig files. Every finding is
-`misconfigured`; only LG-01 and LG-02 are blocking because they hide a
-failing command's exit code.
+`misconfigured`. None is blocking in v1.0.1; LG-01 and LG-02 hide a failing
+command's exit code and will block again once a full shell parser lands.
 
 Rules (contract v1.0, amended in v1.0.1):
 - LG-01: a test/check command is piped with no pipefail in effect.

@@ -13,7 +13,7 @@ Architecture role:
 Key design decisions:
     - Findings are imported lazily from gap_detector to avoid circular imports and
       to ensure we always read the latest scored state.
-    - Tier thresholds (NOW >= 4.0, NEXT >= 2.5, LATER < 2.5) align with the
+    - Tier thresholds (NOW >= 3.5, NEXT >= 2.5, LATER < 2.5) align with the
       scoring engine's 1.0-5.0 output range. These must stay in sync with
       scoring_engine.py tier labels.
     - Assumptions are a simple append-only list because they are free-text audit
@@ -48,7 +48,7 @@ def _generate_remediation_plan() -> str:
     """Create a prioritized remediation plan from scored findings.
 
     Organizes findings into three tiers based on priority_score thresholds:
-    NOW (>= 4.0), NEXT (>= 2.5), LATER (< 2.5). These thresholds match
+    NOW (>= 3.5), NEXT (>= 2.5), LATER (< 2.5). These thresholds match
     the tier labels used in scoring_engine._score_all_findings().
 
     Justification:
