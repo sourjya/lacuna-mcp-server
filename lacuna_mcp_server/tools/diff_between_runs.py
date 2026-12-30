@@ -25,6 +25,8 @@ from pathlib import Path
 
 from mcp.server.fastmcp import Context, FastMCP
 
+from lacuna_mcp_server.models.finding_models import Finding
+
 # ──────────────────────────────────────────────
 # Module-level state
 # ──────────────────────────────────────────────
@@ -70,7 +72,12 @@ def _load_previous_findings(file_path: str) -> str:
         return f"Error loading previous findings: {e}"
 
     if not isinstance(data, list):
-        return "Error: expected a JSON array of findings."
+        # Contract v1.0 findings files are objects with a findings array;
+        # older exports are bare arrays. Accept both.
+        if isinstance(data, dict) and isinstance(data.get("findings"), list):
+            data = data["findings"]
+        else:
+            return "Error: expected a JSON array of findings."
 
     _previous_findings = data
     return f"Loaded {len(data)} finding(s) from previous run."
@@ -79,14 +86,17 @@ def _load_previous_findings(file_path: str) -> str:
 def _compare_runs() -> str:
     """Compare current findings against the previous run.
 
-    Matches findings by title (case-insensitive) to identify:
+    Matches findings by stable fingerprint. Falls back to case-insensitive
+    title matching only for findings exported before contract v1.0, which
+    have no fingerprint. Identifies:
     - New: in current run but not in previous
     - Resolved: in previous run but not in current
     - Persisting: in both runs (with score change if applicable)
 
     Justification: Delta reporting is more actionable than full reports.
     Teams want to know "what changed since last time" not "here's
-    everything again."
+    everything again." Fingerprint matching keeps that answer stable when
+    unrelated findings are added, which shifts sequential IDs and titles.
 
     Returns:
         Markdown delta report.
@@ -98,13 +108,51 @@ def _compare_runs() -> str:
     if not _previous_findings:
         return "# Run Comparison\n\nNo previous run loaded - this is the first run."
 
-    # Build title sets for comparison (case-insensitive)
-    prev_titles = {f.get("title", "").lower() for f in _previous_findings}
-    curr_titles = {f.title.lower() for f in _findings.values()}
+    # Split the previous run by whether it carries contract v1.0
+    # fingerprints. Entries without one are matched by title so old
+    # exports still compare; entries with one never fall back to title,
+    # because a changed path or rule is a different finding.
+    prev_by_fingerprint: dict[str, dict] = {}
+    prev_by_title: dict[str, dict] = {}
+    for pf in _previous_findings:
+        fp = (pf.get("fingerprint") or "").strip()
+        if fp:
+            prev_by_fingerprint[fp] = pf
+        else:
+            prev_by_title[pf.get("title", "").lower()] = pf
 
-    new_titles = curr_titles - prev_titles
-    resolved_titles = prev_titles - curr_titles
-    persisting_titles = curr_titles & prev_titles
+    current = list(_findings.values())
+    prev_title_any = {pf.get("title", "").lower(): pf for pf in _previous_findings}
+
+    matched_fingerprints: set[str] = set()
+    matched_titles: set[str] = set()
+    new_findings: list[Finding] = []
+    persisting: list[tuple[Finding, dict]] = []
+
+    for finding in current:
+        fp = finding.fingerprint
+        title = finding.title.lower()
+        if fp and fp in prev_by_fingerprint:
+            matched_fingerprints.add(fp)
+            persisting.append((finding, prev_by_fingerprint[fp]))
+        elif not fp and title in prev_title_any:
+            # A current finding with no fingerprint can still match an
+            # old export that has one, by title.
+            previous = prev_title_any[title]
+            previous_fp = (previous.get("fingerprint") or "").strip()
+            if previous_fp:
+                matched_fingerprints.add(previous_fp)
+            else:
+                matched_titles.add(title)
+            persisting.append((finding, previous))
+        elif title in prev_by_title:
+            matched_titles.add(title)
+            persisting.append((finding, prev_by_title[title]))
+        else:
+            new_findings.append(finding)
+
+    resolved = [pf for fp, pf in prev_by_fingerprint.items() if fp not in matched_fingerprints]
+    resolved += [pf for title, pf in prev_by_title.items() if title not in matched_titles]
 
     # Build report
     lines = ["# Run Comparison (Delta Report)", ""]
@@ -113,39 +161,31 @@ def _compare_runs() -> str:
     lines.append("")
 
     # New findings
-    lines.append(f"## New Findings ({len(new_titles)})")
-    if new_titles:
-        for f in _findings.values():
-            if f.title.lower() in new_titles:
-                lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f})")
+    lines.append(f"## New Findings ({len(new_findings)})")
+    if new_findings:
+        for f in sorted(new_findings, key=lambda item: item.id):
+            lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f})")
     else:
         lines.append("None - no new gaps introduced.")
     lines.append("")
 
     # Resolved findings
-    lines.append(f"## Resolved Findings ({len(resolved_titles)})")
-    if resolved_titles:
-        for pf in _previous_findings:
-            if pf.get("title", "").lower() in resolved_titles:
-                lines.append(f"- ~~{pf.get('title', 'Unknown')}~~")
+    lines.append(f"## Resolved Findings ({len(resolved)})")
+    if resolved:
+        for pf in sorted(resolved, key=lambda item: item.get("title", "").lower()):
+            lines.append(f"- ~~{pf.get('title', 'Unknown')}~~")
     else:
         lines.append("None - no gaps resolved since last run.")
     lines.append("")
 
     # Persisting
-    lines.append(f"## Persisting Findings ({len(persisting_titles)})")
-    if persisting_titles:
-        for f in _findings.values():
-            if f.title.lower() in persisting_titles:
-                # Find previous score for comparison
-                prev_score = 0.0
-                for pf in _previous_findings:
-                    if pf.get("title", "").lower() == f.title.lower():
-                        prev_score = pf.get("priority_score", 0.0)
-                        break
-                delta = f.priority_score - prev_score
-                delta_str = f" ({delta:+.1f})" if abs(delta) > 0.01 else ""
-                lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f}{delta_str})")
+    lines.append(f"## Persisting Findings ({len(persisting)})")
+    if persisting:
+        for f, pf in sorted(persisting, key=lambda pair: pair[0].id):
+            prev_score = pf.get("priority_score", 0.0)
+            delta = f.priority_score - prev_score
+            delta_str = f" ({delta:+.1f})" if abs(delta) > 0.01 else ""
+            lines.append(f"- **{f.id}** {f.title} (score: {f.priority_score:.1f}{delta_str})")
     else:
         lines.append("None.")
 

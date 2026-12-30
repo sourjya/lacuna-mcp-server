@@ -82,6 +82,11 @@ def _add_dc_finding(
     confidence: str = "medium",
     evidence_files: list[str] | None = None,
     recommended_action: str = "",
+    rule_id: str = "lacuna-deep-check",
+    why: str = "",
+    fix: str = "",
+    symbol: str = "",
+    blocking: bool = False,
 ) -> None:
     """Create a Finding and store it in _deep_check_findings.
 
@@ -98,6 +103,11 @@ def _add_dc_finding(
         confidence: Confidence level string ("low", "medium", "high").
         evidence_files: File paths that support this finding.
         recommended_action: Suggested remediation step for the LLM/user.
+        rule_id: Stable rule identifier used for the fingerprint and hints.
+        why: One-line reason this finding matters.
+        fix: Concrete fix; every deep-check rule supplies one.
+        symbol: Symbol or test name for test-level rules.
+        blocking: True only for deterministic high-confidence rules.
 
     Side effects:
         Adds a new Finding to _deep_check_findings and increments the ID counter.
@@ -111,6 +121,11 @@ def _add_dc_finding(
         confidence=confidence,
         recommended_action=recommended_action,
         evidence_files=evidence_files,
+        rule_id=rule_id,
+        why=why,
+        fix=fix,
+        symbol=symbol,
+        blocking=blocking,
     )
 
 
@@ -157,6 +172,12 @@ def _analyze_mutation_gaps() -> str:
                 confidence="medium",
                 evidence_files=[fc.file_path],
                 recommended_action="Run mutation testing (mutmut/Stryker) on this file",
+                rule_id="lacuna-mutation-candidate",
+                why=(
+                    f"{fc.file_path} is business-critical at {fc.line_rate:.0%} line coverage; "
+                    "line coverage does not prove the assertions catch defects."
+                ),
+                fix=f"Run mutmut or Stryker on {fc.file_path} and strengthen assertions that let mutants survive.",
             )
             count += 1
 
@@ -198,6 +219,10 @@ def _analyze_flakiness() -> str:
                 confidence="low",
                 evidence_files=[te.file_path],
                 recommended_action="Investigate for timing sensitivity, shared state, or retry logic",
+                rule_id="lacuna-flaky-test",
+                why=f"{te.test_name} looks timing- or state-dependent and may pass or fail across runs.",
+                fix="Replace fixed sleeps with polling and isolate shared state in function-scoped fixtures.",
+                symbol=te.test_name,
             )
             count += 1
 
@@ -244,6 +269,9 @@ def _analyze_performance_gaps() -> str:
                     confidence="low",
                     evidence_files=[se.file_path],
                     recommended_action="Add performance/benchmark tests",
+                    rule_id="lacuna-no-benchmark",
+                    why=f"{se.file_path} sits on a performance-sensitive path with no benchmark test.",
+                    fix=f"Add a pytest-benchmark or timing-budget test for {se.file_path}.",
                 )
                 count += 1
 
@@ -288,6 +316,9 @@ def _analyze_fuzz_property_gaps() -> str:
                     confidence="low",
                     evidence_files=[se.file_path],
                     recommended_action="Add Hypothesis/fuzz tests for input handling",
+                    rule_id="lacuna-no-fuzz-test",
+                    why=f"{se.file_path} parses untrusted input but has no fuzz or property-based test.",
+                    fix=f"Add a Hypothesis test that feeds malformed input to {se.file_path}.",
                 )
                 count += 1
 
@@ -329,6 +360,10 @@ def _analyze_data_env_isolation() -> str:
                 confidence="low",
                 evidence_files=[te.file_path],
                 recommended_action="Verify test data setup/teardown, check for shared state",
+                rule_id="lacuna-isolation-check",
+                why=f"{te.test_name} may share database or environment state with other tests.",
+                fix="Use function-scoped fixtures and roll back or recreate state after each test.",
+                symbol=te.test_name,
             )
             count += 1
 

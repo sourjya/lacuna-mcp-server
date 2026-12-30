@@ -1,0 +1,211 @@
+"""Tests for the `lacuna scan` contract (tasks A1 and A3).
+
+Covers deterministic findings output, the hints contract, blocking exit
+codes and the shrink-only baseline ratchet.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from lacuna_mcp_server.models.finding_models import Finding, FindingCategory, GapType
+from lacuna_mcp_server.scan import (
+    SCHEMA_VERSION,
+    build_findings_document,
+    evaluate_gate,
+    load_baseline,
+    run_scan,
+    update_baseline,
+    validate_findings,
+)
+
+
+def _make_repo(root: Path) -> None:
+    """Create a tiny Python repo with one unmapped source file."""
+    (root / "src").mkdir()
+    (root / "src" / "app.py").write_text("def main():\n    return 1\n")
+    (root / "tests").mkdir()
+    (root / "pyproject.toml").write_text("[project]\nname = 'fixture'\n")
+
+
+def _finding(**overrides: object) -> Finding:
+    """Build a valid finding for contract tests."""
+    data: dict[str, object] = {
+        "id": "TG-001",
+        "category": FindingCategory.UNIT,
+        "title": "No test for src/app.py",
+        "summary": "No test for src/app.py",
+        "gap_type": GapType.MISSING,
+        "rule_id": "lacuna-unmapped-source",
+        "why": "src/app.py has no mapped test file.",
+        "fix": "Create tests/unit/test_app.py.",
+        "fingerprint": "a3f9c1d27b04",
+        "location": "src/app.py:1",
+    }
+    data.update(overrides)
+    return Finding(**data)  # type: ignore[arg-type]
+
+
+class TestDeterministicOutput:
+    def test_two_scans_are_byte_identical(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path)
+        assert run_scan(str(tmp_path)) == 0
+        first = (tmp_path / ".lacuna" / "findings.json").read_bytes()
+        assert run_scan(str(tmp_path)) == 0
+        second = (tmp_path / ".lacuna" / "findings.json").read_bytes()
+        assert first == second
+
+    def test_findings_file_has_contract_fields_sorted_by_fingerprint(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path)
+        assert run_scan(str(tmp_path)) == 0
+        data = json.loads((tmp_path / ".lacuna" / "findings.json").read_text())
+        assert data["schema_version"] == SCHEMA_VERSION
+        assert data["findings"]
+        fingerprints = [f["fingerprint"] for f in data["findings"]]
+        assert fingerprints == sorted(fingerprints)
+        required = {
+            "schema_version",
+            "fingerprint",
+            "rule_id",
+            "why",
+            "fix",
+            "location",
+            "blocking",
+            "source",
+        }
+        for finding in data["findings"]:
+            assert required <= set(finding)
+            assert finding["why"]
+            assert finding["fix"]
+            assert finding["source"] in {"tool", "model"}
+
+
+class TestHintValidation:
+    def test_empty_why_raises(self) -> None:
+        finding = _finding()
+        finding.why = ""
+        with pytest.raises(ValueError, match="why"):
+            validate_findings([finding])
+
+    def test_empty_fix_raises(self) -> None:
+        finding = _finding()
+        finding.fix = "   "
+        with pytest.raises(ValueError, match="fix"):
+            validate_findings([finding])
+
+    def test_export_rejects_empty_hint(self) -> None:
+        finding = _finding()
+        finding.fix = ""
+        with pytest.raises(ValueError, match="fix"):
+            build_findings_document([finding], repo_root=Path("."))
+
+    def test_every_rule_has_a_fix_entry(self) -> None:
+        rules_dir = Path(__file__).parents[2] / "lacuna_mcp_server" / "rules"
+        for rule_file in sorted(rules_dir.glob("*.yml")):
+            blocks = rule_file.read_text().split("\n  - id:")[1:]
+            assert blocks, f"no rules found in {rule_file.name}"
+            for block in blocks:
+                assert "\n    fix:" in block, f"missing fix in {rule_file.name}: {block.splitlines()[0]}"
+
+
+class TestGate:
+    def test_clean_scan_exits_zero(self) -> None:
+        code, new_blocking, stale = evaluate_gate([], baseline=set())
+        assert (code, new_blocking, stale) == (0, [], [])
+
+    def test_new_blocking_finding_exits_one(self) -> None:
+        finding = _finding(blocking=True)
+        code, new_blocking, _ = evaluate_gate([finding], baseline=set())
+        assert code == 1
+        assert [f.fingerprint for f in new_blocking] == [finding.fingerprint]
+
+    def test_baseline_fingerprint_is_not_new(self) -> None:
+        finding = _finding(blocking=True)
+        code, new_blocking, _ = evaluate_gate([finding], baseline={finding.fingerprint})
+        assert code == 0
+        assert new_blocking == []
+
+    def test_stale_baseline_fingerprint_fails(self) -> None:
+        code, _, stale = evaluate_gate([], baseline={"000000000000"})
+        assert code == 1
+        assert stale == ["000000000000"]
+
+    def test_scan_exits_one_on_blocking_finding(self, tmp_path: Path, monkeypatch) -> None:
+        """The CLI path returns 1 when a blocking finding is not baselined."""
+        _make_repo(tmp_path)
+        import lacuna_mcp_server.scan as scan_module
+
+        real_collect = scan_module.collect_findings
+        monkeypatch.setattr(
+            scan_module,
+            "collect_findings",
+            lambda: real_collect() + [_finding(blocking=True)],
+        )
+        assert run_scan(str(tmp_path)) == 1
+
+    def test_model_findings_are_never_blocking(self) -> None:
+        finding = _finding(blocking=True, source="model")
+        code, new_blocking, _ = evaluate_gate([finding], baseline=set())
+        assert code == 0
+        assert new_blocking == []
+
+
+class TestChangedScope:
+    def test_scan_makes_no_network_calls(self, tmp_path: Path, monkeypatch) -> None:
+        """The scan path opens no sockets."""
+        import socket
+
+        _make_repo(tmp_path)
+
+        def _blocked(*args: object, **kwargs: object) -> None:
+            raise AssertionError("network access during scan")
+
+        monkeypatch.setattr(socket, "create_connection", _blocked)
+        monkeypatch.setattr(socket.socket, "connect", _blocked)
+        assert run_scan(str(tmp_path)) == 0
+
+    def test_changed_ref_only_reports_changed_files(self, tmp_path: Path) -> None:
+        """--changed REF keeps findings for files that differ from REF."""
+        import subprocess
+
+        _make_repo(tmp_path)
+        (tmp_path / "src" / "other.py").write_text("def other():\n    return 2\n")
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "user.name=test",
+                "commit",
+                "-qm",
+                "initial",
+            ],
+            cwd=tmp_path,
+            check=True,
+        )
+        (tmp_path / "src" / "app.py").write_text("def main():\n    return 2\n")
+
+        assert run_scan(str(tmp_path), changed="HEAD") == 0
+        data = json.loads((tmp_path / ".lacuna" / "findings.json").read_text())
+        assert data["findings"]
+        assert all(f["location"].startswith("src/app.py:") for f in data["findings"])
+
+
+class TestBaseline:
+    def test_update_baseline_only_shrinks(self, tmp_path: Path) -> None:
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(json.dumps({"fingerprints": ["aaaaaaaaaaaa", "bbbbbbbbbbbb"]}))
+        current = [_finding(fingerprint="bbbbbbbbbbbb")]
+        update_baseline(baseline, current)
+        assert load_baseline(baseline) == {"bbbbbbbbbbbb"}
+
+    def test_update_baseline_never_adds_new_fingerprints(self, tmp_path: Path) -> None:
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(json.dumps({"fingerprints": ["aaaaaaaaaaaa"]}))
+        current = [_finding(fingerprint="cccccccccccc")]
+        update_baseline(baseline, current)
+        assert load_baseline(baseline) == set()

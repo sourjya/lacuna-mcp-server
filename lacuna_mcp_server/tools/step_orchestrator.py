@@ -476,6 +476,7 @@ def _execute_full_audit(directory: str = ".") -> str:
     findings, scores). Does not export to .lacuna/ - call export_audit_report
     separately if needed.
     """
+    from lacuna_mcp_server.tools.ci_auditor import _audit_ci_config
     from lacuna_mcp_server.tools.coverage_analyzer import _build_static_test_map
     from lacuna_mcp_server.tools.gap_detector import _detect_gaps, _findings
     from lacuna_mcp_server.tools.project_context import _detect_project_stack, _set_project_context
@@ -509,6 +510,13 @@ def _execute_full_audit(directory: str = ".") -> str:
     gap_result = _detect_gaps()
     lines.append("## Phase 5: Gap Detection")
     lines.append(gap_result)
+    lines.append("")
+
+    # Phase 7: CI audit (hosted workflow files only). The local gate audit
+    # is added later by the scan contract; this is the existing Phase 7.
+    ci_result = _audit_ci_config(directory)
+    lines.append("## Phase 7: CI Audit")
+    lines.append(ci_result)
     lines.append("")
 
     # Phase 8: Scoring

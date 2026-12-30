@@ -30,9 +30,9 @@ See also: docs/architecture/master-spec.md section 7 for R-QPS methodology
 """
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # ──────────────────────────────────────────────
 # Enums
@@ -154,3 +154,38 @@ class Finding(BaseModel):
         default_factory=list,
         description="Priority modifier codes applied to this finding (e.g., 'CHANGED_NO_COV')",
     )
+    rule_id: str = Field(default="unknown", description="Stable ID of the rule that fired")
+    why: str = Field(
+        default="No rationale provided.",
+        description="One-line reason this finding matters; never empty in exports",
+    )
+    fix: str = Field(
+        default="No fix provided.",
+        description="Concrete fix (command or code pattern); never empty in exports",
+    )
+    fingerprint: str = Field(
+        default="",
+        description="First 12 hex of SHA-256 over rule_id, repo-relative path and symbol",
+    )
+    location: str = Field(default="", description="Repo-relative path:line where the rule fired")
+    blocking: bool = Field(
+        default=False,
+        description="True only for deterministic high-confidence rules; model findings never block",
+    )
+    source: Literal["tool", "model"] = Field(
+        default="tool",
+        description="Whether a local tool or a model produced this finding",
+    )
+
+    @field_validator("why", "fix")
+    @classmethod
+    def _hint_must_not_be_empty(cls, value: str) -> str:
+        """Reject an explicitly empty hint so no export can carry one.
+
+        Defaults are non-empty for backward compatibility with older
+        callers. Detectors always pass real hints; the scan exporter runs
+        validate_findings() as a second line of defence against mutation.
+        """
+        if not value or not value.strip():
+            raise ValueError("why and fix must not be empty")
+        return value

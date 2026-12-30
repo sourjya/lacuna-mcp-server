@@ -18,6 +18,7 @@ from lacuna_mcp_server.models.finding_models import (
     GapType,
     RQPSTags,
 )
+from lacuna_mcp_server.utils.fingerprint import compute_fingerprint
 from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
 
@@ -58,8 +59,21 @@ class FindingStore:
         confidence: str = "medium",
         recommended_action: str = "",
         evidence_files: list[str] | None = None,
+        rule_id: str = "unknown",
+        why: str = "",
+        fix: str = "",
+        symbol: str = "",
+        blocking: bool = False,
+        source: str = "tool",
+        line: int | None = None,
     ) -> str:
         """Create a Finding and store it.
+
+        The fingerprint is computed here, at the one place every detector
+        passes through, from the rule ID, the first evidence file and the
+        symbol/test name. Detectors must pass rule_id, why and fix; the
+        fallbacks keep older callers (manual add_finding, tests) valid
+        while guaranteeing no exported finding has an empty hint.
 
         Args:
             category: FindingCategory value string.
@@ -69,12 +83,25 @@ class FindingStore:
             risk: Risk score 1-5.
             confidence: Confidence level string.
             recommended_action: Suggested fix.
-            evidence_files: Supporting file paths.
+            evidence_files: Supporting file paths. The first is the
+                fingerprint path and the location.
+            rule_id: Stable rule identifier for fingerprints and hints.
+            why: One-line reason this finding matters.
+            fix: Concrete command or code pattern that fixes it.
+            symbol: Symbol or test name for rules that target one.
+            blocking: True only for deterministic high-confidence rules.
+            source: "tool" or "model"; model findings never block.
+            line: 1-based line number for the location, if known.
 
         Returns:
             The generated finding ID.
         """
         fid = self._id_gen.next()
+        files = evidence_files or []
+        path = files[0] if files else ""
+        why_text = why.strip() or summary.strip() or "No rationale provided."
+        fix_text = fix.strip() or recommended_action.strip() or "Investigate and remediate this finding."
+        location = f"{path}:{line or 1}" if path else ""
         self._findings[fid] = Finding(
             id=fid,
             category=FindingCategory(category),
@@ -84,8 +111,15 @@ class FindingStore:
             risk=risk,
             confidence=Confidence(confidence),
             recommended_action=recommended_action,
-            evidence=Evidence(files=evidence_files or []),
+            evidence=Evidence(files=files),
             rqps=RQPSTags(risk=risk),
+            rule_id=rule_id,
+            why=why_text,
+            fix=fix_text,
+            fingerprint=compute_fingerprint(rule_id, path, symbol),
+            location=location,
+            blocking=blocking,
+            source=source,  # type: ignore[arg-type]
         )
         return fid
 

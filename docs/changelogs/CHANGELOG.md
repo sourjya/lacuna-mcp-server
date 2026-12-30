@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### New Features
+
+- **`lacuna scan` CLI** (contract v1.0): model-free scan command beside the MCP server. Writes `.lacuna/findings.json` sorted by fingerprint with no timestamps, prints three-line hints, supports `--changed`, `--file`, `--format`, `--max-hints`, `--baseline` and a shrink-only `--update-baseline`. Exit 0 clean, 1 new blocking finding or stale baseline, 2 tool error.
+- **Stable fingerprints**: every finding now carries the first 12 hex of SHA-256 over rule ID, repo-relative path and symbol/test name. `compare_runs` matches on fingerprint and falls back to title for pre-v1.0 exports.
+- **Hints on every finding**: `Finding` gains `rule_id`, `why`, `fix`, `fingerprint`, `location`, `blocking` and `source`. Bundled Semgrep rules now carry a `fix` template. Empty `why`/`fix` is rejected before export.
+- **Full audit runs the CI audit**: `_execute_full_audit` now includes Phase 7 alongside stack detection, inventory, mapping, gap detection and scoring.
+
 ## v0.3.1 — 2026-05-21
 
 ### New Features

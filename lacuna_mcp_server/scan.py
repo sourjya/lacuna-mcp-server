@@ -1,0 +1,433 @@
+"""Deterministic, model-free `lacuna scan` contract v1.0.
+
+The scan wraps `_execute_full_audit` (stack detection, inventory, static
+mapping, gap detection, CI audit, scoring), adds the CI findings to the
+export, and writes `.lacuna/findings.json`. It calls no model and performs
+no network access: every input is a file in the scanned tree.
+
+Contract v1.0 has four parts:
+- findings file: `schema_version` at the top, findings sorted by
+  fingerprint, no timestamps, so two scans of one tree are byte-identical.
+- hints: three lines per finding (rule/gap/location/fingerprint, why, fix).
+- exit codes: 0 clean, 1 new blocking finding or stale baseline, 2 tool error.
+- baseline: `.lacuna/baseline.json` lists accepted fingerprints and only
+  shrinks; a listed fingerprint that disappeared fails the scan.
+
+Architecture role: `cli.py` parses arguments and calls run_scan(). Keeping
+the contract here makes it testable without a subprocess and lets the
+Part B gate import the same gate evaluation.
+
+See also: docs/architecture/master-spec.md section 9.3 (diffing between runs)
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+from typing import Iterable, Sequence
+
+from lacuna_mcp_server.models.finding_models import Finding
+from lacuna_mcp_server.utils.fingerprint import compute_fingerprint, normalize_repo_path
+
+SCHEMA_VERSION = "1.0"
+DEFAULT_MAX_HINTS = 10
+_BASELINE_FILENAME = "baseline.json"
+_FINDINGS_FILENAME = "findings.json"
+
+# ──────────────────────────────────────────────
+# State and collection
+# ──────────────────────────────────────────────
+
+
+def reset_scan_state() -> None:
+    """Clear every store the audit pipeline writes to.
+
+    The CLI normally runs in a fresh process, but tests and the Part B gate
+    may call run_scan twice in one process. Without this reset the second
+    scan would append duplicate findings and shift sequential IDs.
+
+    Side effects: clears project context, inventory, coverage, gap, CI,
+    deep-check and scoring state.
+    """
+    from lacuna_mcp_server.tools.ci_auditor import _clear_ci_findings
+    from lacuna_mcp_server.tools.coverage_analyzer import _clear_coverage_data
+    from lacuna_mcp_server.tools.deep_checks import _clear_deep_checks
+    from lacuna_mcp_server.tools.gap_detector import _clear_findings
+    from lacuna_mcp_server.tools.project_context import _clear_project_context
+    from lacuna_mcp_server.tools.scoring_engine import _reset_weights
+    from lacuna_mcp_server.tools.test_inventory import _clear_inventory
+
+    _clear_project_context()
+    _clear_inventory()
+    _clear_coverage_data()
+    _clear_findings()
+    _clear_deep_checks()
+    _clear_ci_findings()
+    _reset_weights()
+
+
+def collect_findings() -> list[Finding]:
+    """Return the findings produced by the scan pipeline.
+
+    Gap findings (TG-) and CI findings (CI-) are the two stores the full
+    audit populates. Deep checks (DC-) are a separate interactive phase and
+    are deliberately not part of the deterministic scan.
+
+    Returns:
+        A new list; the stores themselves are left untouched.
+    """
+    from lacuna_mcp_server.tools.ci_auditor import _ci_findings
+    from lacuna_mcp_server.tools.gap_detector import _findings
+
+    return list(_findings.values()) + list(_ci_findings.values())
+
+
+# ──────────────────────────────────────────────
+# Contract serialisation
+# ──────────────────────────────────────────────
+
+
+def _finding_path(finding: Finding) -> str:
+    """Return the first evidence path, or the affected path, or "" ."""
+    if finding.evidence.files:
+        return finding.evidence.files[0]
+    if finding.affected_paths:
+        return finding.affected_paths[0]
+    return ""
+
+
+def _repo_relative(path: str, repo_root: Path) -> str:
+    """Make a path repo-relative when it is absolute under repo_root."""
+    if not path:
+        return ""
+    candidate = Path(path)
+    if candidate.is_absolute():
+        try:
+            return candidate.resolve().relative_to(repo_root.resolve()).as_posix()
+        except ValueError:
+            return normalize_repo_path(path)
+    return normalize_repo_path(path)
+
+
+def _location(finding: Finding, repo_root: Path) -> str:
+    """Return the contract location (repo-relative path[:line])."""
+    if finding.location:
+        path, sep, line = finding.location.rpartition(":")
+        if sep and line.isdigit():
+            return f"{_repo_relative(path, repo_root)}:{line}"
+        return f"{_repo_relative(finding.location, repo_root)}:1"
+    path = _repo_relative(_finding_path(finding), repo_root)
+    return f"{path}:1" if path else ""
+
+
+def validate_findings(findings: Sequence[Finding]) -> None:
+    """Fail when a finding has no usable why or fix.
+
+    The Finding model rejects an explicitly empty hint at construction.
+    This second check covers mutation after construction and is what the
+    exporter calls, so no findings file can carry an empty hint.
+
+    Args:
+        findings: Findings about to be exported.
+
+    Raises:
+        ValueError: naming the finding ID and the empty field.
+    """
+    for finding in findings:
+        if not finding.why or not finding.why.strip():
+            raise ValueError(f"finding {finding.id} has an empty why")
+        if not finding.fix or not finding.fix.strip():
+            raise ValueError(f"finding {finding.id} has an empty fix")
+
+
+def _contract_entry(finding: Finding, repo_root: Path) -> dict[str, object]:
+    """Build the contract v1.0 dictionary for one finding.
+
+    Existing Finding fields are kept (model_dump) and the contract fields
+    are added or normalised. A model finding can never be blocking.
+    """
+    entry = finding.model_dump(mode="json")
+    path = _repo_relative(_finding_path(finding), repo_root)
+    fingerprint = finding.fingerprint or compute_fingerprint(finding.rule_id, path, "")
+    entry.update(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "fingerprint": fingerprint,
+            "rule_id": finding.rule_id,
+            "why": finding.why,
+            "fix": finding.fix,
+            "location": _location(finding, repo_root),
+            "blocking": bool(finding.blocking and finding.source == "tool"),
+            "source": finding.source,
+        }
+    )
+    return entry
+
+
+def build_findings_document(findings: Sequence[Finding], repo_root: Path) -> dict[str, object]:
+    """Build the deterministic findings document.
+
+    Args:
+        findings: Findings to export. They may be in any order.
+        repo_root: Root the locations are made relative to.
+
+    Returns:
+        A dict with schema_version and findings sorted by fingerprint.
+
+    Raises:
+        ValueError: if any finding has an empty why or fix.
+    """
+    validate_findings(findings)
+    entries = [_contract_entry(f, repo_root) for f in findings]
+    entries.sort(
+        key=lambda e: (
+            str(e["fingerprint"]),
+            str(e["rule_id"]),
+            str(e["location"]),
+            str(e.get("title", "")),
+        )
+    )
+    return {"schema_version": SCHEMA_VERSION, "findings": entries}
+
+
+def write_findings(directory: Path, findings: Sequence[Finding]) -> Path:
+    """Write `.lacuna/findings.json` and return its path.
+
+    sort_keys=True removes any dependence on dict insertion order, and the
+    single trailing newline keeps the file byte-identical across runs.
+
+    Side effects: creates `.lacuna/` and writes the findings file.
+    """
+    lacuna_dir = directory / ".lacuna"
+    lacuna_dir.mkdir(parents=True, exist_ok=True)
+    document = build_findings_document(findings, directory)
+    path = lacuna_dir / _FINDINGS_FILENAME
+    path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    return path
+
+
+# ──────────────────────────────────────────────
+# Baseline ratchet
+# ──────────────────────────────────────────────
+
+
+def load_baseline(path: Path) -> set[str]:
+    """Load accepted fingerprints from a baseline file.
+
+    Accepts the contract object (`{"fingerprints": [...]}`) and a bare
+    list, so a hand-written baseline works too. A missing file is an
+    empty baseline, which is how a repo starts.
+    """
+    if not path.exists():
+        return set()
+    data = json.loads(path.read_text())
+    if isinstance(data, dict):
+        values = data.get("fingerprints", [])
+    elif isinstance(data, list):
+        values = data
+    else:
+        raise ValueError(f"baseline {path} must be a list or an object with fingerprints")
+    return {str(value) for value in values}
+
+
+def _fingerprint_of(finding: Finding) -> str:
+    """Return a finding's fingerprint, computing it if it has none."""
+    return finding.fingerprint or compute_fingerprint(
+        finding.rule_id, _repo_relative(_finding_path(finding), Path(".")), ""
+    )
+
+
+def update_baseline(path: Path, findings: Iterable[Finding]) -> set[str]:
+    """Shrink a baseline to the fingerprints that still appear.
+
+    The baseline may only shrink. New fingerprints are never added, even
+    when a scan finds them; accepting one is a person's edit. This is the
+    same ratchet as TactIQ's `.ci-baseline`.
+
+    Args:
+        path: Baseline file to read and rewrite.
+        findings: Current findings, used to drop vanished fingerprints.
+
+    Returns:
+        The new baseline set.
+
+    Side effects: writes the baseline file, sorted, with no timestamp.
+    """
+    current = {_fingerprint_of(f) for f in findings}
+    kept = load_baseline(path) & current
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = {"schema_version": SCHEMA_VERSION, "fingerprints": sorted(kept)}
+    path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    return kept
+
+
+def evaluate_gate(
+    findings: Sequence[Finding], baseline: set[str]
+) -> tuple[int, list[Finding], list[str]]:
+    """Decide the scan exit code.
+
+    Args:
+        findings: Current findings.
+        baseline: Accepted fingerprints.
+
+    Returns:
+        (exit_code, new_blocking_findings, stale_baseline_fingerprints).
+        Exit code 0 means no new blocking finding and no stale baseline
+        entry. Code 1 means the gate fails.
+    """
+    current = {_fingerprint_of(f) for f in findings}
+    new_blocking = [
+        f
+        for f in findings
+        if f.blocking and f.source == "tool" and _fingerprint_of(f) not in baseline
+    ]
+    stale = sorted(baseline - current)
+    code = 1 if new_blocking or stale else 0
+    return code, new_blocking, stale
+
+
+# ──────────────────────────────────────────────
+# Hints and scopes
+# ──────────────────────────────────────────────
+
+
+def _short(line: str, limit: int = 240) -> str:
+    """Keep a hint line under the contract's 240-character limit."""
+    return line if len(line) < limit else line[: limit - 1]
+
+
+def format_hint(finding: Finding, repo_root: Path) -> str:
+    """Render one finding as the three-line hint from contract v1.0."""
+    location = _location(finding, repo_root)
+    first = f"{finding.rule_id} {finding.gap_type.value} {location} [{_fingerprint_of(finding)}]"
+    return "\n".join((_short(first), _short(f"why: {finding.why}"), _short(f"fix: {finding.fix}")))
+
+
+def _changed_paths(directory: Path, ref: str) -> set[str]:
+    """Return tracked changes against ref plus untracked files."""
+    try:
+        diff = subprocess.run(
+            ["git", "-C", str(directory), "diff", "--name-only", ref, "--"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        untracked = subprocess.run(
+            ["git", "-C", str(directory), "ls-files", "--others", "--exclude-standard"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+    except (subprocess.CalledProcessError, OSError) as exc:
+        raise RuntimeError(f"could not list files changed from {ref}: {exc}") from exc
+    return {normalize_repo_path(line) for line in (diff.stdout + "\n" + untracked.stdout).splitlines() if line}
+
+
+def _scope_findings(
+    findings: Sequence[Finding], directory: Path, changed: str | None, file_path: str | None
+) -> list[Finding]:
+    """Keep only findings whose evidence path is in the requested scope."""
+    if not changed and not file_path:
+        return list(findings)
+    if changed:
+        paths = _changed_paths(directory, changed)
+    else:
+        assert file_path is not None
+        candidate = Path(file_path)
+        if candidate.is_absolute():
+            try:
+                paths = {candidate.resolve().relative_to(directory.resolve()).as_posix()}
+            except ValueError:
+                paths = {normalize_repo_path(file_path)}
+        else:
+            paths = {normalize_repo_path(file_path)}
+    return [
+        f
+        for f in findings
+        if any(normalize_repo_path(p) in paths for p in f.evidence.files + f.affected_paths)
+    ]
+
+
+# ──────────────────────────────────────────────
+# Entry point
+# ──────────────────────────────────────────────
+
+
+def run_scan(
+    directory: str = ".",
+    changed: str | None = None,
+    file_path: str | None = None,
+    output_format: str = "hints",
+    max_hints: int = DEFAULT_MAX_HINTS,
+    baseline: str | None = None,
+    update: bool = False,
+) -> int:
+    """Run a deterministic scan and return the contract exit code.
+
+    Args:
+        directory: Repo root to scan.
+        changed: Git ref; only findings on files differing from it count.
+        file_path: Single file to scan, for the kiro-rails hook.
+        output_format: "hints" (default) or "json".
+        max_hints: Maximum hints printed in hints format.
+        baseline: Baseline path; relative paths resolve under directory.
+        update: Shrink the baseline to fingerprints still present.
+
+    Returns:
+        0 clean, 1 new blocking finding or stale baseline, 2 tool error.
+
+    Raises:
+        FileNotFoundError: if directory does not exist.
+        ValueError: if max_hints is negative or a hint is empty.
+
+    Side effects: writes `.lacuna/findings.json`; optionally the baseline.
+    """
+    from lacuna_mcp_server.tools.step_orchestrator import _execute_full_audit
+
+    root = Path(directory)
+    if not root.is_dir():
+        raise FileNotFoundError(f"scan directory not found: {directory}")
+    if max_hints < 0:
+        raise ValueError("max-hints must be zero or greater")
+    if output_format not in {"hints", "json"}:
+        raise ValueError(f"unknown format: {output_format}")
+
+    reset_scan_state()
+    _execute_full_audit(str(root))
+    findings = _scope_findings(collect_findings(), root, changed, file_path)
+
+    baseline_path = Path(baseline) if baseline else root / ".lacuna" / _BASELINE_FILENAME
+    if not baseline_path.is_absolute():
+        baseline_path = root / baseline_path
+    if update:
+        update_baseline(baseline_path, findings)
+    accepted = load_baseline(baseline_path)
+
+    findings_path = write_findings(root, findings).resolve()
+    code, new_blocking, stale = evaluate_gate(findings, accepted)
+
+    if output_format == "json":
+        print(json.dumps(build_findings_document(findings, root), indent=2, sort_keys=True))
+    else:
+        ordered = sorted(
+            findings,
+            key=lambda f: (
+                not (f.blocking and f.source == "tool"),
+                -f.risk,
+                -f.priority_score,
+                _fingerprint_of(f),
+            ),
+        )
+        hints = [format_hint(f, root) for f in ordered[:max_hints]]
+        if hints:
+            print("\n".join(hints))
+        if ordered:
+            print(findings_path)
+        if stale:
+            print(f"baseline: {len(stale)} fingerprint(s) no longer appear; remove them from {baseline_path}")
+        if new_blocking:
+            print(f"{len(new_blocking)} new blocking finding(s)")
+    return code

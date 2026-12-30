@@ -57,7 +57,16 @@ _store = FindingStore("CI")
 _ci_findings = _store.findings
 
 
-def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: list[str] | None = None) -> None:
+def _add_ci_finding(
+    title: str,
+    summary: str,
+    risk: int = 2,
+    evidence_files: list[str] | None = None,
+    rule_id: str = "lacuna-ci-config",
+    why: str = "",
+    fix: str = "",
+    symbol: str = "",
+) -> None:
     """Create and store a CI-specific finding.
 
     This is a convenience wrapper that constructs a Finding with CI-appropriate
@@ -71,6 +80,10 @@ def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: lis
         risk: Risk score 1-5. Defaults to 2 (low-medium) because CI issues
             are typically process gaps, not security vulnerabilities.
         evidence_files: List of relative file paths that triggered this finding.
+        rule_id: Stable rule identifier used for the fingerprint and hints.
+        why: One-line reason this finding matters.
+        fix: Concrete CI change that resolves the finding.
+        symbol: Symbol or job name for CI rules that target one.
 
     Side effects:
         Adds a new Finding to the _ci_findings dict.
@@ -83,6 +96,10 @@ def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: lis
         risk=risk,
         confidence="medium",
         evidence_files=evidence_files,
+        rule_id=rule_id,
+        why=why,
+        fix=fix,
+        symbol=symbol,
     )
 
 
@@ -91,14 +108,47 @@ def _add_ci_finding(title: str, summary: str, risk: int = 2, evidence_files: lis
 # ──────────────────────────────────────────────
 
 # Checklist of keywords to look for in CI config content.
-# Each tuple: (keyword_to_find, title_if_missing, summary_if_missing, risk_score).
+# Each tuple: (keyword, title_if_missing, summary_if_missing, risk_score,
+#              rule_id, why, fix).
 # These are checked via substring match on lowercased file content.
 # Risk scores: 1=low (fail-fast is nice-to-have), 3=high (no coverage is a real gap).
-_CHECKS: list[tuple[str, str, str, int]] = [
-    ("matrix", "No matrix strategy", "CI lacks matrix strategy for multi-version testing", 2),
-    ("upload-artifact", "No artifact upload", "CI does not upload test artifacts for debugging", 2),
-    ("fail-fast", "No fail-fast config", "CI matrix lacks explicit fail-fast configuration", 1),
-    ("coverage", "No coverage step", "CI does not generate or upload coverage reports", 3),
+_CHECKS: list[tuple[str, str, str, int, str, str, str]] = [
+    (
+        "matrix",
+        "No matrix strategy",
+        "CI lacks matrix strategy for multi-version testing",
+        2,
+        "lacuna-ci-matrix",
+        "Only one runtime version is tested, so version-specific failures ship.",
+        "Add strategy.matrix with every supported runtime version to the job.",
+    ),
+    (
+        "upload-artifact",
+        "No artifact upload",
+        "CI does not upload test artifacts for debugging",
+        2,
+        "lacuna-ci-artifacts",
+        "Failed test output is lost when the runner is recycled.",
+        "Add an actions/upload-artifact step for test reports and logs.",
+    ),
+    (
+        "fail-fast",
+        "No fail-fast config",
+        "CI matrix lacks explicit fail-fast configuration",
+        1,
+        "lacuna-ci-fail-fast",
+        "A failing matrix leg keeps running the others and wastes CI time.",
+        "Set strategy.fail-fast: true on the test job.",
+    ),
+    (
+        "coverage",
+        "No coverage step",
+        "CI does not generate or upload coverage reports",
+        3,
+        "lacuna-ci-coverage",
+        "Coverage is never measured, so untested code can merge unnoticed.",
+        "Add a coverage run (for example pytest --cov) and upload the report.",
+    ),
 ]
 
 
@@ -147,13 +197,16 @@ def _audit_ci_config(directory: str = ".") -> str:
 
         # Check each keyword against the lowercased file content.
         # A missing keyword means the CI config lacks that best practice.
-        for keyword, title, summary, risk in _CHECKS:
+        for keyword, title, summary, risk, rule_id, why, fix in _CHECKS:
             if keyword not in content:
                 _add_ci_finding(
                     title=f"{title}: {rel_path}",
                     summary=summary,
                     risk=risk,
                     evidence_files=[rel_path],
+                    rule_id=rule_id,
+                    why=why,
+                    fix=fix,
                 )
 
     return f"# CI Audit Complete\n\nAnalyzed {len(ci_files)} CI file(s). Found {len(_ci_findings)} issue(s)."
@@ -389,6 +442,9 @@ def _lint_ci_config(ci_system: str, directory: str = ".") -> str:
             summary=issue.get("message", ""),
             risk=2,
             evidence_files=[issue.get("filepath", "")],
+            rule_id="lacuna-ci-lint",
+            why=f"CI linter reported: {issue.get('message', 'unknown issue')[:160]}",
+            fix="Apply the linter's suggested change to the CI configuration file.",
         )
 
     if issues:

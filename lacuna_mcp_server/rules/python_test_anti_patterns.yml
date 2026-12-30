@@ -5,6 +5,9 @@ rules:
     message: >
       Hardcoded sleep in test. Use polling, event-based waits, or
       tenacity retry instead of fixed delays.
+    fix: >
+      Replace time.sleep($X) with a polling helper or tenacity retry
+      that waits on the actual condition.
     severity: WARNING
     languages: [python]
     metadata:
@@ -21,6 +24,9 @@ rules:
     message: >
       Hardcoded asyncio.sleep in test. Use async polling or
       asyncio.wait_for with a condition instead.
+    fix: >
+      Replace await asyncio.sleep($X) with asyncio.wait_for on the
+      condition the test is actually waiting for.
     severity: WARNING
     languages: [python]
     metadata:
@@ -38,6 +44,9 @@ rules:
     message: >
       Real HTTP call in test. Use responses, httpretty, or
       unittest.mock to stub network calls.
+    fix: >
+      Decorate the test with @responses.activate and register the
+      expected request and response instead of calling the network.
     severity: WARNING
     languages: [python]
     metadata:
@@ -54,6 +63,9 @@ rules:
     message: >
       Real httpx call in test. Use httpx.MockTransport or
       respx for stubbing.
+    fix: >
+      Build the client with httpx.MockTransport(handler) and return
+      canned responses from the handler.
     severity: WARNING
     languages: [python]
     metadata:
@@ -70,6 +82,9 @@ rules:
     message: >
       Subprocess call in test. Tests should not depend on external
       processes. Mock subprocess or use in-process alternatives.
+    fix: >
+      Patch subprocess.run with unittest.mock and assert the command,
+      or call the function in-process instead.
     severity: WARNING
     languages: [python]
     metadata:
@@ -96,6 +111,8 @@ rules:
     message: >
       Test function has no assertion. A test without assertions
       provides no value - it only proves the code doesn't crash.
+    fix: >
+      Add an assert on the function's return value or side effect.
     severity: ERROR
     languages: [python]
     metadata:
@@ -117,6 +134,9 @@ rules:
     message: >
       Module-level mutable state shared between tests. Use fixtures
       with function scope to isolate test state.
+    fix: >
+      Move the mutable object into a function-scoped @pytest.fixture
+      and pass it to each test that needs it.
     severity: WARNING
     languages: [python]
     metadata:
@@ -137,6 +157,9 @@ rules:
     message: >
       Fixed retry loop in test. Use tenacity or a polling helper
       with exponential backoff instead of manual retry loops.
+    fix: >
+      Replace the loop with tenacity.retry(wait=wait_exponential(),
+      stop=stop_after_attempt(3)) on the flaky call.
     severity: WARNING
     languages: [python]
     metadata:

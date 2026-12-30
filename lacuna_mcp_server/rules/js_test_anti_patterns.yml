@@ -6,6 +6,9 @@ rules:
     message: >
       Hardcoded setTimeout in test. Use fake timers (jest.useFakeTimers)
       or waitFor utilities instead.
+    fix: >
+      Call jest.useFakeTimers() and advanceTimersByTime($MS), or use
+      waitFor from the testing library.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -20,6 +23,9 @@ rules:
     message: >
       Real fetch call in test. Use msw (Mock Service Worker), nock,
       or jest.mock to stub network calls.
+    fix: >
+      Add an msw handler for the request and return the response the
+      test needs instead of calling fetch.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -37,6 +43,9 @@ rules:
     message: >
       Real axios call in test. Use axios-mock-adapter or msw
       to stub network calls.
+    fix: >
+      Create an axios-mock-adapter on the client and reply with the
+      fixture response for each request.
     severity: WARNING
     languages: [javascript, typescript]
     metadata:
@@ -57,6 +66,8 @@ rules:
     message: >
       Test has no expect() assertion. A test without assertions
       only proves the code doesn't throw.
+    fix: >
+      Add expect(...) on the result, call arguments, or DOM state.
     severity: ERROR
     languages: [javascript, typescript]
     metadata:

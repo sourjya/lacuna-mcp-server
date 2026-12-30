@@ -21,6 +21,7 @@ classifiers = [
 
 [project.scripts]
 "lacuna-mcp-server" = "lacuna_mcp_server.server:main"
+"lacuna" = "lacuna_mcp_server.cli:main"
 
 [build-system]
 requires = ["hatchling"]

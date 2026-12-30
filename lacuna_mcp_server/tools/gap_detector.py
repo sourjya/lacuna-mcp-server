@@ -73,6 +73,11 @@ def _add_finding(
     confidence: str = "medium",
     recommended_action: str = "",
     evidence_files: list[str] | None = None,
+    rule_id: str = "manual",
+    why: str = "",
+    fix: str = "",
+    symbol: str = "",
+    blocking: bool = False,
 ) -> str:
     """Create a Finding and store it in _findings.
 
@@ -91,6 +96,11 @@ def _add_finding(
         confidence: Confidence level string ("low", "medium", "high").
         recommended_action: Suggested remediation step for the LLM/user.
         evidence_files: File paths that support this finding.
+        rule_id: Stable rule identifier used for the fingerprint and hints.
+        why: One-line reason this finding matters.
+        fix: Concrete fix; auto-detectors always set it.
+        symbol: Symbol or test name for rules that target one.
+        blocking: True only for deterministic high-confidence rules.
 
     Returns:
         Confirmation string with the assigned finding ID.
@@ -98,7 +108,21 @@ def _add_finding(
     Side effects:
         Adds a new Finding to _findings and increments _next_finding_id.
     """
-    fid = _store.add(category, title, summary, gap_type, risk, confidence, recommended_action, evidence_files)
+    fid = _store.add(
+        category=category,
+        title=title,
+        summary=summary,
+        gap_type=gap_type,
+        risk=risk,
+        confidence=confidence,
+        recommended_action=recommended_action,
+        evidence_files=evidence_files,
+        rule_id=rule_id,
+        why=why,
+        fix=fix,
+        symbol=symbol,
+        blocking=blocking,
+    )
     return f"Added finding {fid}: {title}"
 
 
@@ -304,6 +328,9 @@ def _detect_unmapped_sources() -> None:
                 confidence="medium",
                 recommended_action=f"Create a test file for {se.file_path}",
                 evidence_files=[se.file_path],
+                rule_id="lacuna-unmapped-source",
+                why=f"No test maps to {se.file_path} by name or coverage.",
+                fix=f"Create a test file that imports and exercises {se.file_path}.",
             )
 
 
@@ -333,6 +360,9 @@ def _detect_low_coverage() -> None:
                 confidence="high",
                 recommended_action="Add tests to improve line coverage",
                 evidence_files=[fc.file_path],
+                rule_id="lacuna-low-coverage",
+                why=f"Line coverage is {fc.line_rate:.0%}, below the 50% floor.",
+                fix=f"Add tests for {fc.file_path} that cover its main branches.",
             )
 
 
@@ -366,6 +396,12 @@ def _detect_weak_branch_coverage() -> None:
                 confidence="medium",
                 recommended_action="Add branch/path coverage tests",
                 evidence_files=[fc.file_path],
+                rule_id="lacuna-weak-branches",
+                why=(
+                    f"Line coverage is {fc.line_rate:.0%} but branch coverage is "
+                    f"{fc.branch_rate:.0%}; error paths are untested."
+                ),
+                fix=f"Add tests for the untaken branches in {fc.file_path}.",
             )
 
 
@@ -418,6 +454,12 @@ def _detect_incidental_coverage() -> None:
                 confidence="medium",
                 recommended_action=f"Add a dedicated test file targeting {file_path}",
                 evidence_files=[file_path],
+                rule_id="lacuna-incidental-coverage",
+                why=(
+                    f"Only unrelated tests ({covering_preview}) execute {file_path}; "
+                    "no test targets it."
+                ),
+                fix=f"Add a test file that imports and asserts on {file_path}.",
             )
 
 
