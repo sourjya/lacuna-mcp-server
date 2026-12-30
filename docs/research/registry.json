@@ -1,0 +1,529 @@
+{
+ "pillars": {
+  "R": {
+   "name": "Risk",
+   "question": "If this code broke, how bad would it be, and how likely is it?",
+   "source": "Risk-based testing (ISTQB)",
+   "helps": "Spends testing effort where a fault would hurt most, instead of chasing a coverage number.",
+   "limits": "Lacuna cannot know business impact by itself. It drafts a guess from what the code does and you confirm it; it measures how likely the code is to break."
+  },
+  "Q": {
+   "name": "Quadrant",
+   "question": "Which kinds of testing are we not doing?",
+   "source": "Agile Testing Quadrants (Marick, Crispin and Gregory)",
+   "helps": "Shows blind spots such as no performance, security or property tests.",
+   "limits": "A property of the whole suite, not of one finding. Exploratory and usability testing leave no trace in a repo, so Lacuna cannot see them."
+  },
+  "P": {
+   "name": "Pyramid",
+   "question": "Is the mix of narrow and broad tests affordable?",
+   "source": "Test Pyramid (Cohn, Fowler)",
+   "helps": "Finds suites that are slow and costly because too much is tested at the top.",
+   "limits": "Also a property of the whole suite. The right shape differs by product, so treat the ratio as a prompt, not a target."
+  },
+  "S": {
+   "name": "Size",
+   "question": "Is each test as isolated as it should be?",
+   "source": "Google test sizes (Software Engineering at Google)",
+   "helps": "Finds tests that depend on the clock, the network or each other, which are the ones that turn flaky.",
+   "limits": "Static checks predict trouble. Only repeated runs prove a test is flaky."
+  },
+  "T": {
+   "name": "Trust",
+   "question": "If a test failed, would anyone find out?",
+   "source": "Added in R-QPS v2",
+   "helps": "Finds green builds that prove nothing: swallowed exit codes, silent skips and tests that never run.",
+   "limits": "Shows that a signal can be lost, not that a fault was missed."
+  }
+ },
+ "rules": [
+  {
+   "id": "lacuna-unmapped-source",
+   "name": "Source file with no test",
+   "gap_type": "missing",
+   "pillars": [
+    "R"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Does any test target this file?",
+   "mitigates": "Points at code nobody set out to test. Today it matches by file name only, so read it as a lead, not proof."
+  },
+  {
+   "id": "lacuna-low-coverage",
+   "name": "Line coverage under 50%",
+   "gap_type": "weak",
+   "pillars": [
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does the suite run most of this file?",
+   "mitigates": "Shows code that can break without any test executing it."
+  },
+  {
+   "id": "lacuna-weak-branches",
+   "name": "High line, low branch coverage",
+   "gap_type": "weak",
+   "pillars": [
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Are the error paths exercised?",
+   "mitigates": "Finds happy-path suites, where failures live in the branches nobody took."
+  },
+  {
+   "id": "lacuna-incidental-coverage",
+   "name": "Covered only by unrelated tests",
+   "gap_type": "weak",
+   "pillars": [
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Is this file covered on purpose?",
+   "mitigates": "Separates deliberate tests from code that merely ran on the way to something else."
+  },
+  {
+   "id": "lacuna-mutation-candidate",
+   "name": "High-value file worth mutating",
+   "gap_type": "weak",
+   "pillars": [
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Would the tests notice a fault here?",
+   "mitigates": "Aims expensive mutation runs at code where a silent fault costs most."
+  },
+  {
+   "id": "lacuna-no-benchmark",
+   "name": "No benchmark on a hot path",
+   "gap_type": "missing",
+   "pillars": [
+    "Q"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Is anyone watching speed here?",
+   "mitigates": "Covers the technology-facing, critique side (Q4) that unit-heavy teams skip."
+  },
+  {
+   "id": "lacuna-no-fuzz-test",
+   "name": "Parser with no fuzz or property test",
+   "gap_type": "missing",
+   "pillars": [
+    "Q",
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Has this parser seen hostile input?",
+   "mitigates": "Finds edge cases that hand-written examples do not think of."
+  },
+  {
+   "id": "lacuna-isolation-check",
+   "name": "Large test that may share state",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this large test clean up after itself?",
+   "mitigates": "Reduces order-dependent failures in the slowest tests."
+  },
+  {
+   "id": "lacuna-flaky-test",
+   "name": "Test name suggests timing or retries",
+   "gap_type": "brittle",
+   "pillars": [
+    "S",
+    "T"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Could this pass and fail on the same code?",
+   "mitigates": "Early warning for tests people learn to ignore. Matches names only, so confidence is low."
+  },
+  {
+   "id": "lacuna-hardcoded-sleep",
+   "name": "Fixed sleep in a test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test wait on a clock, not a condition?",
+   "mitigates": "Removes the most common cause of flaky tests: waiting a fixed time for async work."
+  },
+  {
+   "id": "lacuna-asyncio-sleep-literal",
+   "name": "Fixed async sleep in a test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test wait on a clock, not a condition?",
+   "mitigates": "Removes the most common cause of flaky tests: waiting a fixed time for async work."
+  },
+  {
+   "id": "lacuna-js-settimeout-in-test",
+   "name": "setTimeout in a JS test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test wait on a clock, not a condition?",
+   "mitigates": "Removes the most common cause of flaky tests: waiting a fixed time for async work."
+  },
+  {
+   "id": "lacuna-real-http-requests",
+   "name": "Live HTTP through requests",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test need the network?",
+   "mitigates": "Keeps small tests small, so an outage elsewhere cannot fail your build."
+  },
+  {
+   "id": "lacuna-real-httpx",
+   "name": "Live HTTP through httpx",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test need the network?",
+   "mitigates": "Keeps small tests small, so an outage elsewhere cannot fail your build."
+  },
+  {
+   "id": "lacuna-js-real-fetch",
+   "name": "Live fetch in a JS test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test need the network?",
+   "mitigates": "Keeps small tests small, so an outage elsewhere cannot fail your build."
+  },
+  {
+   "id": "lacuna-js-real-axios",
+   "name": "Live axios in a JS test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Does this test need the network?",
+   "mitigates": "Keeps small tests small, so an outage elsewhere cannot fail your build."
+  },
+  {
+   "id": "lacuna-subprocess-in-test",
+   "name": "Subprocess in a test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Is this test bigger than its label?",
+   "mitigates": "Shows tests that should be sized medium, or should use a fake."
+  },
+  {
+   "id": "lacuna-shared-mutable-state",
+   "name": "Shared mutable state between tests",
+   "gap_type": "brittle",
+   "pillars": [
+    "S"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Can one test change the result of another?",
+   "mitigates": "Prevents failures that depend on test order."
+  },
+  {
+   "id": "lacuna-fixed-retry-count",
+   "name": "Fixed retry loop in a test",
+   "gap_type": "brittle",
+   "pillars": [
+    "S",
+    "T"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Is a retry hiding a real failure?",
+   "mitigates": "Stops retries from turning a real fault into a green run."
+  },
+  {
+   "id": "lacuna-no-assertion",
+   "name": "Python test with no assertion",
+   "gap_type": "weak",
+   "pillars": [
+    "T",
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Can this test ever fail for the right reason?",
+   "mitigates": "Finds tests that add coverage and prove nothing."
+  },
+  {
+   "id": "lacuna-js-no-assertion",
+   "name": "JS test with no assertion",
+   "gap_type": "weak",
+   "pillars": [
+    "T",
+    "R"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Can this test ever fail for the right reason?",
+   "mitigates": "Finds tests that add coverage and prove nothing."
+  },
+  {
+   "id": "LG-01",
+   "name": "Pipe with no pipefail",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": true,
+   "asks": "Does the gate see the exit code?",
+   "mitigates": "Stops a failing check from passing because its output was piped."
+  },
+  {
+   "id": "LG-02",
+   "name": "Failure swallowed",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": true,
+   "asks": "Can this gate fail at all?",
+   "mitigates": "Stops `|| true` and hidden output from turning red into green."
+  },
+  {
+   "id": "LG-03",
+   "name": "Fixture skips when a dependency is down",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Did the tests run, or quietly skip?",
+   "mitigates": "Prevents a green build in which the integration tests never ran."
+  },
+  {
+   "id": "LG-04",
+   "name": "Test-count baseline too low",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Would we notice tests disappearing?",
+   "mitigates": "Makes deleted or uncollected tests visible."
+  },
+  {
+   "id": "LG-05",
+   "name": "Schema rebuilt for every test",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "S",
+    "P"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Is setup cost making tests slow?",
+   "mitigates": "Keeps integration tests cheap enough to run often."
+  },
+  {
+   "id": "LG-06",
+   "name": "tsconfig without strict",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Is the type check really checking?",
+   "mitigates": "Makes the type gate catch what people assume it catches."
+  },
+  {
+   "id": "lacuna-ci-coverage",
+   "name": "CI never measures coverage",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Can anyone see what is not covered?",
+   "mitigates": "Gives the Risk pillar the evidence it needs."
+  },
+  {
+   "id": "lacuna-ci-artifacts",
+   "name": "CI keeps no test output",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Can a failure be diagnosed later?",
+   "mitigates": "Makes flaky failures debuggable once the runner is gone."
+  },
+  {
+   "id": "lacuna-ci-matrix",
+   "name": "Single runtime tested",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "Q"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Do we test every version we support?",
+   "mitigates": "Widens environment coverage. Should apply only to workflows that run tests."
+  },
+  {
+   "id": "lacuna-ci-fail-fast",
+   "name": "No explicit fail-fast",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "scan",
+   "blocking": false,
+   "asks": "Is the matrix policy a choice?",
+   "mitigates": "Proposed for removal: GitHub already defaults fail-fast to true."
+  },
+  {
+   "id": "lacuna-ci-lint",
+   "name": "CI linter reported a problem",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "interactive",
+   "blocking": false,
+   "asks": "Is the pipeline file valid?",
+   "mitigates": "Catches broken pipeline config before it runs."
+  },
+  {
+   "id": "changed-untested",
+   "name": "Changed lines no test executes",
+   "gap_type": "missing",
+   "pillars": [
+    "R"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Did we test what we just changed?",
+   "mitigates": "Targets new code, where untested changes are most likely to hold faults."
+  },
+  {
+   "id": "pseudo-tested",
+   "name": "Covered function whose body can be deleted",
+   "gap_type": "weak",
+   "pillars": [
+    "R",
+    "T"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "If this function did nothing, would a test fail?",
+   "mitigates": "Proves weak assertions instead of guessing. A cheap first step before full mutation testing."
+  },
+  {
+   "id": "unrun-test",
+   "name": "Test no gate ever runs",
+   "gap_type": "misconfigured",
+   "pillars": [
+    "T"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Is this test collected and run anywhere?",
+   "mitigates": "Finds misnamed, skipped or orphaned tests that give false comfort."
+  },
+  {
+   "id": "stale-test",
+   "name": "Test for code that is gone",
+   "gap_type": "redundant",
+   "pillars": [
+    "P"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Does this test still protect anything?",
+   "mitigates": "Lets you retire tests with evidence."
+  },
+  {
+   "id": "redundant-group",
+   "name": "Tests with the same footprint",
+   "gap_type": "redundant",
+   "pillars": [
+    "P"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Which of these tests could be merged?",
+   "mitigates": "Cuts suite time without cutting detection."
+  },
+  {
+   "id": "size-mismatch",
+   "name": "Test bigger than its label",
+   "gap_type": "slow",
+   "pillars": [
+    "S",
+    "P"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Is this unit test really a unit test?",
+   "mitigates": "Compares observed size with claimed level, using runtime and I/O."
+  },
+  {
+   "id": "portfolio-shape",
+   "name": "Top-heavy test portfolio",
+   "gap_type": "slow",
+   "pillars": [
+    "P"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Is most of the time spent in broad tests?",
+   "mitigates": "Shows when more end-to-end tests are the wrong answer."
+  },
+  {
+   "id": "quadrant-gap",
+   "name": "Quadrant with no tests",
+   "gap_type": "missing",
+   "pillars": [
+    "Q"
+   ],
+   "status": "planned",
+   "blocking": false,
+   "asks": "Which kind of testing do we not do?",
+   "mitigates": "Makes a missing kind of testing visible, once per repo."
+  }
+ ]
+}
