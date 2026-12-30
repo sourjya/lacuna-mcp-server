@@ -108,3 +108,37 @@ class TestClear:
         _ci_findings["x"] = "dummy"  # type: ignore[assignment]
         _clear_ci_findings()
         assert len(_ci_findings) == 0
+
+
+
+# ──────────────────────────────────────────────
+# Behaviour tests for _list_ci_findings and _get_ci_summary (LCN-12 item 9)
+# ──────────────────────────────────────────────
+
+
+class TestCiListingBehaviour:
+    """The CI list and summary report what is in the CI store."""
+
+    def test_list_empty_store(self) -> None:
+        from lacuna_mcp_server.tools.ci_auditor import _list_ci_findings
+
+        assert _list_ci_findings() == "No CI findings."
+
+    def test_list_shows_each_finding_with_risk(self) -> None:
+        from lacuna_mcp_server.tools.ci_auditor import _add_ci_finding, _ci_findings, _list_ci_findings
+
+        _add_ci_finding("No test matrix", "only one version", risk=2)
+        _add_ci_finding("No coverage", "never measured", risk=3)
+        text = _list_ci_findings()
+        assert text.startswith("# CI Findings (2)")
+        for finding in _ci_findings.values():
+            assert f"- **{finding.id}** {finding.title} (risk:{finding.risk})" in text
+
+    def test_summary_counts_findings(self) -> None:
+        from lacuna_mcp_server.tools.ci_auditor import _add_ci_finding, _get_ci_summary
+
+        assert "**Total findings**: 0" in _get_ci_summary()
+        _add_ci_finding("No test matrix", "only one version")
+        _add_ci_finding("No artifacts", "logs lost")
+        _add_ci_finding("No coverage", "never measured")
+        assert "**Total findings**: 3" in _get_ci_summary()

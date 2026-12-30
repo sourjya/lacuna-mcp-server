@@ -175,3 +175,46 @@ class TestDetectGaps:
         result = _detect_gaps()
         assert isinstance(result, str)
         assert "#" in result or "finding" in result.lower() or "0" in result
+
+
+
+# ──────────────────────────────────────────────
+# Behaviour tests for _detect_weak_branch_coverage (LCN-12 item 9:
+# the function could be emptied and the full suite still passed)
+# ──────────────────────────────────────────────
+
+
+class TestWeakBranchCoverageBehaviour:
+    """High line coverage with low branch coverage is a WEAK finding."""
+
+    def _run(self, **files: tuple[float, float]) -> list:
+        from lacuna_mcp_server.models.coverage_models import FileCoverage
+        from lacuna_mcp_server.tools.coverage_analyzer import _file_coverages
+        from lacuna_mcp_server.tools.gap_detector import _detect_weak_branch_coverage, _findings
+
+        for path, (line_rate, branch_rate) in files.items():
+            _file_coverages[path] = FileCoverage(path, line_rate=line_rate, branch_rate=branch_rate)
+        _detect_weak_branch_coverage()
+        return list(_findings.values())
+
+    def test_flags_high_line_low_branch(self) -> None:
+        findings = self._run(a=(0.9, 0.3))
+        assert len(findings) == 1
+        finding = findings[0]
+        assert finding.rule_id == "lacuna-weak-branches"
+        assert finding.gap_type.value == "weak"
+        assert finding.risk == 3
+        assert finding.evidence.files == ["a"]
+
+    def test_boundaries_are_inclusive_line_exclusive_branch(self) -> None:
+        # 70% line counts; 50% branch does not.
+        assert len(self._run(at_line=(0.7, 0.49))) == 1
+
+    def test_ignores_branch_at_threshold(self) -> None:
+        assert self._run(ok=(0.9, 0.5)) == []
+
+    def test_ignores_low_line_coverage(self) -> None:
+        assert self._run(low=(0.69, 0.1)) == []
+
+    def test_ignores_missing_branch_data(self) -> None:
+        assert self._run(nobranch=(0.95, -1.0)) == []

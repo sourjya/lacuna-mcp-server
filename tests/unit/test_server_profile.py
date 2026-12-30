@@ -100,3 +100,43 @@ class TestCoreTools:
         result = _scan(detectors=["local_gates"], scope=str(tmp_path))
         assert "finding" in result.lower()
         assert (tmp_path / ".lacuna" / "findings.json").exists()
+
+
+
+# ──────────────────────────────────────────────
+# Behaviour tests for _module_for (LCN-12 item 9)
+# ──────────────────────────────────────────────
+
+
+class TestModuleForBehaviour:
+    """_module_for groups findings by their top folder for the summary."""
+
+    def _label(self, files: list[str] | None = None, affected: list[str] | None = None) -> str:
+        from lacuna_mcp_server.core_tools import _module_for
+        from lacuna_mcp_server.models.finding_models import Evidence, Finding, FindingCategory, GapType
+
+        finding = Finding(
+            id="TG-001",
+            category=FindingCategory.UNIT,
+            title="t",
+            summary="s",
+            gap_type=GapType.MISSING,
+            evidence=Evidence(files=files or []),
+            affected_paths=affected or [],
+        )
+        return _module_for(finding)
+
+    def test_known_root_keeps_two_parts(self) -> None:
+        assert self._label(["src/auth/login.py"]) == "src/auth"
+
+    def test_other_root_keeps_first_part(self) -> None:
+        assert self._label(["lacuna_mcp_server/scan.py"]) == "lacuna_mcp_server"
+
+    def test_known_root_with_one_part(self) -> None:
+        assert self._label(["src"]) == "src"
+
+    def test_uses_affected_path_without_evidence(self) -> None:
+        assert self._label(affected=["tests/unit/test_x.py"]) == "tests/unit"
+
+    def test_unknown_without_any_path(self) -> None:
+        assert self._label() == "unknown"

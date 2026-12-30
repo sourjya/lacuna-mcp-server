@@ -306,3 +306,43 @@ class TestWorkflowRunSteps:
         )
         rules = _findings_by_rule(tmp_path)
         assert "LG-01" not in rules and "LG-02" not in rules
+
+
+
+# ──────────────────────────────────────────────
+# Behaviour tests for _enclosing_function (LCN-12 item 9)
+# ──────────────────────────────────────────────
+
+
+class TestEnclosingFunctionBehaviour:
+    """_enclosing_function names the innermost function holding a line."""
+
+    SOURCE = (
+        "import os\n"  # 1
+        "def outer():\n"  # 2
+        "    x = 1\n"  # 3
+        "    def inner():\n"  # 4
+        "        return x\n"  # 5
+        "    return inner\n"  # 6
+        "async def later():\n"  # 7
+        "    pass\n"  # 8
+    )
+
+    def _name(self, lineno: int) -> str:
+        import ast
+
+        from lacuna_mcp_server.tools.local_gate_auditor import _enclosing_function
+
+        return _enclosing_function(ast.parse(self.SOURCE), lineno)
+
+    def test_line_in_outer_function(self) -> None:
+        assert self._name(3) == "outer"
+
+    def test_innermost_function_wins(self) -> None:
+        assert self._name(5) == "inner"
+
+    def test_async_function(self) -> None:
+        assert self._name(8) == "later"
+
+    def test_module_level_line_is_empty(self) -> None:
+        assert self._name(1) == ""

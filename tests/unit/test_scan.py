@@ -357,3 +357,35 @@ class TestScanRootUnderSkippedName:
 
         assert main(["scan", str(tmp_path)]) == 2
         assert "no files" in capsys.readouterr().err
+
+
+
+# ──────────────────────────────────────────────
+# Behaviour tests for _finding_path (LCN-12 item 9: emptying it failed no test)
+# ──────────────────────────────────────────────
+
+
+class TestFindingPathBehaviour:
+    """_finding_path picks the path a finding is reported against."""
+
+    def _finding(self, **kwargs: object) -> Finding:
+        return Finding(
+            id="TG-001", category=FindingCategory.UNIT, title="t", summary="s", gap_type=GapType.MISSING, **kwargs
+        )
+
+    def test_prefers_first_evidence_file(self) -> None:
+        from lacuna_mcp_server.models.finding_models import Evidence
+        from lacuna_mcp_server.scan import _finding_path
+
+        finding = self._finding(evidence=Evidence(files=["a.py", "b.py"]), affected_paths=["c.py"])
+        assert _finding_path(finding) == "a.py"
+
+    def test_falls_back_to_affected_path(self) -> None:
+        from lacuna_mcp_server.scan import _finding_path
+
+        assert _finding_path(self._finding(affected_paths=["c.py", "d.py"])) == "c.py"
+
+    def test_empty_when_no_path(self) -> None:
+        from lacuna_mcp_server.scan import _finding_path
+
+        assert _finding_path(self._finding()) == ""

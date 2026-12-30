@@ -15,6 +15,8 @@ Functions in Lacuna that can be emptied with no test failing:
 - `tools/ci_auditor.py`: `_list_ci_findings`, `_get_ci_summary`
 - `core_tools.py`: `_module_for`
 
+**Fixed (LCN-12, 2026-12-30):** each of these six now has behaviour tests, and emptying any one of them fails its tests (checked by emptying each function in turn).
+
 Backtest results, median AUC (0.50 is a coin flip):
 
 | Signal | From mid-2024, 9 projects | From mid-2022, 8 projects |

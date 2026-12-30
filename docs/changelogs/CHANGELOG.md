@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Research and guide corrections (LCN-12)
+
+- **Coverage contexts**: research docs say `--cov-context=test` for pytest-cov; `test_function` only as coverage.py's `dynamic_context` setting.
+- **mutmut**: targeted mutation guidance no longer prints the removed `--paths-to-mutate`; it says to set `source_paths` in the `[mutmut]` section of `setup.cfg` (checked against mutmut 3.10).
+- **Claims**: the 5x defect figure is against unchanged code; the 2014 coverage study now cites Chen et al. (ASE 2020); the dogfood report has a correction note (all-LATER was the only possible result).
+- **Archived drafts**: the two research drafts with dead citation markers are marked archived.
+- **`.gitignore`**: `scan-cli.md` now says `.lacuna/*` plus `!.lacuna/baseline.json`, since a `!` line inside an ignored folder has no effect.
+- **Behaviour tests** for `_finding_path`, `_enclosing_function`, `_detect_weak_branch_coverage`, `_list_ci_findings`, `_get_ci_summary` and `_module_for`: emptying any of them now fails a test.
+
 ### Rule registry as single source (LCN-11)
 
 - **Registry**: `lacuna_mcp_server/rules/registry.json` lists every rule (live and planned) with its R-QPS/Trust pillars, state, question and how it helps. LG-01/LG-02 are non-blocking there, matching v1.0.1.
