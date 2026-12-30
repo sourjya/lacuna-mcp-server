@@ -88,7 +88,7 @@ Ignore the folder's contents in `.gitignore`, but keep the files you commit. Ign
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "findings": [
     {
       "fingerprint": "85bd1469f609",
@@ -99,7 +99,8 @@ Ignore the folder's contents in `.gitignore`, but keep the files you commit. Ign
       "fix": "Remove `|| true` and the /dev/null redirect ...",
       "blocking": true,
       "source": "tool",
-      "schema_version": "1.0"
+      "pillars": ["T"],
+      "schema_version": "2.0"
     }
   ]
 }
@@ -122,7 +123,7 @@ Each entry also keeps the full finding fields (title, risk, priority score, tier
 `.lacuna/baseline.json` lists fingerprints you have accepted:
 
 ```json
-{ "schema_version": "1.0", "fingerprints": ["85bd1469f609"] }
+{ "schema_version": "2.0", "fingerprints": ["85bd1469f609"] }
 ```
 
 A bare JSON list also works. A missing file is an empty baseline.
@@ -166,7 +167,7 @@ Every **full** `lacuna scan` (no `--changed`, no `--file`) keeps a record:
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "runs": [
     {
       "timestamp": "2026-12-30T21:15:00+07:00",

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### R-QPS v2, steps 1-2 (LCN-10)
+
+- **ADR-001** records the v2 model: Trust as a fifth pillar, impact x likelihood ranking with no compatibility mode (both accepted), and drafted impact with guided questions (awaits the owner's OK).
+- **Breaking: findings schema 2.0.** Each finding has a `pillars` list (R, Q, P, S, T) copied from its rule in `rules/registry.json`. The v1 `rqps` object (always-empty Quadrant, Pyramid and Size) is removed. `findings.json`, `baseline.json`, `index.json` and `config.json` now write `schema_version: "2.0"`.
+- **Kiro Rails**: `/review-test-quality` gains a line about `pillars`, as a patch in `docs/fleet-updates/kiro-rails-review-test-quality-schema-2.patch`. The save hook reads hint text, not JSON, so it needs no change.
+
 ### Scan improvements (LCN-9, items 8-12, 14-16)
 
 - **Coverage (8, 9)**: `lacuna scan` reads `coverage.xml`, `coverage/cobertura-coverage.xml`, `lcov.info`, `coverage/lcov.info` or `coverage.json`, matches report paths to repo files (Cobertura `<source>` roots, then longest unique path ending) and prints a one-line status on stderr naming unmatched files or saying none was found. Covered files no longer get "no test"; low-coverage and weak-branch rules now run in the scan. Reports without branch data no longer flag every file as weak-branches.

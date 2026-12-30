@@ -1,7 +1,7 @@
 """Tests for lacuna_mcp_server.models.finding_models.
 
 Covers GapType, FindingCategory, Confidence enums and Evidence,
-RQPSTags, Finding Pydantic models used in Phase 5 gap detection.
+Finding Pydantic models used in Phase 5 gap detection.
 """
 
 import pytest
@@ -13,7 +13,6 @@ from lacuna_mcp_server.models.finding_models import (
     Finding,
     FindingCategory,
     GapType,
-    RQPSTags,
 )
 
 # ──────────────────────────────────────────────
@@ -73,25 +72,6 @@ class TestEvidence:
 
 
 # ──────────────────────────────────────────────
-# RQPSTags model
-# ──────────────────────────────────────────────
-
-
-class TestRQPSTags:
-    def test_defaults(self) -> None:
-        tags = RQPSTags()
-        assert tags.risk == 1
-        assert tags.quadrant == ""
-        assert tags.pyramid_level == ""
-        assert tags.size == ""
-
-    def test_with_values(self) -> None:
-        tags = RQPSTags(risk=4, quadrant="Q1", pyramid_level="unit", size="small")
-        assert tags.risk == 4
-        assert tags.quadrant == "Q1"
-
-
-# ──────────────────────────────────────────────
 # Finding model
 # ──────────────────────────────────────────────
 
@@ -119,7 +99,7 @@ class TestFinding:
         assert f.risk == 1
         assert f.priority_score == 0.0
         assert f.evidence.files == []
-        assert f.rqps.risk == 1
+        assert f.pillars == []
 
     def test_rejects_invalid_gap_type(self) -> None:
         with pytest.raises(ValidationError):
@@ -139,7 +119,7 @@ class TestFinding:
             summary="Shallow assertions",
             gap_type=GapType.WEAK,
             evidence=Evidence(files=["src/api.py"]),
-            rqps=RQPSTags(risk=3, quadrant="Q2"),
+            pillars=["R"],
             risk=3,
             confidence=Confidence.HIGH,
         )

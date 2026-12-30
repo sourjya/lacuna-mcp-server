@@ -35,7 +35,8 @@ from typing import Iterable, Sequence
 from lacuna_mcp_server.models.finding_models import Finding
 from lacuna_mcp_server.utils.fingerprint import compute_fingerprint, normalize_repo_path
 
-SCHEMA_VERSION = "1.0"
+# 2.0 (LCN-10, ADR-001): findings carry `pillars` instead of the v1 `rqps` tags.
+SCHEMA_VERSION = "2.0"
 DEFAULT_MAX_HINTS = 10
 _BASELINE_FILENAME = "baseline.json"
 _FINDINGS_FILENAME = "findings.json"
@@ -161,7 +162,7 @@ def validate_findings(findings: Sequence[Finding]) -> None:
 
 
 def _contract_entry(finding: Finding, repo_root: Path) -> dict[str, object]:
-    """Build the contract v1.0 dictionary for one finding.
+    """Build the contract dictionary (schema 2.0) for one finding.
 
     Existing Finding fields are kept (model_dump) and the contract fields
     are added or normalised. A model finding can never be blocking.

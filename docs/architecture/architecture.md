@@ -27,7 +27,7 @@ graph TD
     subgraph models/
         PM[project_models.py<br/>Language, TestRunner, CISystem,<br/>AuditMode, ProjectContext]
         IM[inventory_models.py<br/>TestLevel, TestSize, TestEntry,<br/>SourceEntry, InventorySummary]
-        FM[finding_models.py<br/>GapType, FindingCategory, Confidence,<br/>Evidence, RQPSTags, Finding]
+        FM[finding_models.py<br/>GapType, FindingCategory, Confidence,<br/>Evidence, Finding]
         CM[coverage_models.py<br/>FileCoverage]
     end
 
@@ -372,7 +372,7 @@ The JSON report structure:
       "modifiers_applied": ["CHANGED_NO_COV"],
       "confidence": "high",
       "evidence": { "files": ["src/auth.py"] },
-      "rqps": { "risk": 5, "quadrant": "Q1", "pyramid_level": "unit", "size": "small" }
+      "pillars": ["R"]
     }
   ],
   "remediation_plan": {

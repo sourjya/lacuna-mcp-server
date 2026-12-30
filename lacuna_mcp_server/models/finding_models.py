@@ -2,8 +2,7 @@
 
 Defines the enums and Pydantic models that represent testing gaps:
 GapType (what kind of gap), FindingCategory (which area), Confidence,
-Evidence (proof), RQPSTags (R-QPS framework tags), and Finding (the
-complete gap record).
+Evidence (proof), and Finding (the complete gap record).
 
 Architecture role: Findings are the core output of the audit. They flow
 from gap_detector (Phase 5) and deep_checks (Phase 6) into scoring_engine
@@ -16,9 +15,9 @@ Key design decisions:
 - Evidence is a separate model (not inline dict) to enforce structure and
   ensure every finding cites proof. The "evidence before opinion" principle
   from the master spec requires at least one Evidence field populated.
-- RQPSTags implements the R-QPS composite methodology (Risk, Quadrant,
-  Pyramid, Size) - there is no STRIDE equivalent for testing gaps, so
-  this custom framework was designed for this project.
+- R-QPS v2 (ADR-001): each finding carries one `pillars` list (R, Q, P,
+  S or T) copied from its rule in rules/registry.json. The v1 per-finding
+  Quadrant, Pyramid and Size tags were always empty and are removed.
 - Scoring dimensions (risk, usage, complexity, testability, roi) are on
   Finding rather than a separate model because they're always 1:1 with
   findings and the scoring_engine updates them in place.
@@ -105,22 +104,6 @@ class Evidence(BaseModel):
     coverage_data: dict[str, Any] | None = Field(default=None, description="Coverage stats if applicable")
 
 
-class RQPSTags(BaseModel):
-    """R-QPS framework tags for composite gap classification.
-
-    Every finding is tagged across four dimensions:
-    - Risk (1-5): business impact
-    - Quadrant (Q1-Q4): agile testing quadrant
-    - Pyramid level: unit/integration/e2e
-    - Size: small/medium/large (Google test size)
-    """
-
-    risk: int = Field(default=1, description="Risk score 1-5: business impact")
-    quadrant: str = Field(default="", description="Agile testing quadrant: Q1-Q4")
-    pyramid_level: str = Field(default="", description="Test pyramid level: unit/integration/e2e")
-    size: str = Field(default="", description="Google test size: small/medium/large")
-
-
 # ──────────────────────────────────────────────
 # Finding model
 # ──────────────────────────────────────────────
@@ -130,7 +113,7 @@ class Finding(BaseModel):
     """A single testing gap identified during the audit.
 
     Findings have stable IDs (TG-001, TG-002, ...) for cross-run diffing.
-    Each finding includes evidence, R-QPS tags, scoring dimensions, and
+    Each finding includes evidence, R-QPS pillars, scoring dimensions, and
     a recommended action.
     """
 
@@ -141,7 +124,10 @@ class Finding(BaseModel):
     evidence: Evidence = Field(default_factory=Evidence, description="Proof supporting this finding")
     affected_paths: list[str] = Field(default_factory=list, description="Source paths affected")
     gap_type: GapType = Field(description="Gap classification: missing, weak, redundant, etc.")
-    rqps: RQPSTags = Field(default_factory=RQPSTags, description="R-QPS framework tags")
+    pillars: list[str] = Field(
+        default_factory=list,
+        description="R-QPS v2 pillars (R, Q, P, S, T) of the rule that fired, from rules/registry.json",
+    )
     risk: int = Field(default=1, description="Risk score 1-5")
     usage: int = Field(default=1, description="Usage/frequency score 1-5")
     complexity: int = Field(default=1, description="Code complexity score 1-5")

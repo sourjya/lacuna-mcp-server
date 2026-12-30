@@ -215,15 +215,12 @@ test" into a realistic estimate of CI cost.
 
 ### How the tags are filled in
 
-These fields live on every finding (`Finding.rqps` in
-`lacuna_mcp_server/models/finding_models.py`):
-
-- **Risk** is always set. Each deterministic rule assigns a fixed risk (for
-  example LG-01 is 4, `lacuna-unmapped-source` is 2), and it is copied into both
-  `finding.risk` and `finding.rqps.risk`.
-- **Quadrant, Pyramid and Size** are classification tags filled in during the
-  model-assisted audit, where the assistant has read the code and tests. The
-  deterministic `lacuna scan` leaves them empty rather than guess.
+Since schema 2.0 ([ADR-001](../decisions/ADR-001-r-qps-v2.md), LCN-10) each
+finding carries one `pillars` list, copied from its rule in
+`lacuna_mcp_server/rules/registry.json` (for example LG-01 is `["T"]`,
+`lacuna-unmapped-source` is `["R"]`). The v1 `rqps` object, whose Quadrant,
+Pyramid and Size were always empty, is removed. Risk stays on `finding.risk`
+until the impact x likelihood ranking (ADR-001 step 4) replaces it.
 
 ### From tags to a priority score
 

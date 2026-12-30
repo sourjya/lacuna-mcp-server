@@ -10,16 +10,28 @@ See also: code-review-2026-04-17.md finding F-02
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from lacuna_mcp_server.models.finding_models import (
     Confidence,
     Evidence,
     Finding,
     FindingCategory,
     GapType,
-    RQPSTags,
 )
 from lacuna_mcp_server.utils.fingerprint import compute_fingerprint
 from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
+
+# R-QPS v2 pillars per rule ID (ADR-001). The rule registry is the one source
+# of rule data, so a finding's pillars cannot drift from the docs. Read once at
+# import; an unknown rule ID (manual add_finding) gets an empty list.
+_RULE_PILLARS: dict[str, list[str]] = {
+    rule["id"]: list(rule.get("pillars", []))
+    for rule in json.loads(
+        (Path(__file__).resolve().parent.parent / "rules" / "registry.json").read_text(encoding="utf-8")
+    )["rules"]
+}
 
 
 class FindingStore:
@@ -112,7 +124,7 @@ class FindingStore:
             confidence=Confidence(confidence),
             recommended_action=recommended_action,
             evidence=Evidence(files=files),
-            rqps=RQPSTags(risk=risk),
+            pillars=list(_RULE_PILLARS.get(rule_id, [])),
             rule_id=rule_id,
             why=why_text,
             fix=fix_text,
