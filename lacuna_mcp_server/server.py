@@ -64,7 +64,7 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 
 ## Core Profile (default)
 
-Set LACUNA_PROFILE=core (the default) for these five tools. Set
+Set LACUNA_PROFILE=core (the default) for these seven tools. Set
 LACUNA_PROFILE=full for the complete guided-audit surface below.
 
 - `scan` - Run detectors (gaps, ci, local_gates) over a scope
@@ -72,6 +72,8 @@ LACUNA_PROFILE=full for the complete guided-audit surface below.
 - `list_findings` - List findings from every detector
 - `get_finding` - Show one finding's rule, fingerprint, location, why and fix
 - `explain_rule` - Explain a rule ID with its why and concrete fix
+- `impact_questions` - Guided questions to confirm impact levels in .lacuna/impact.json
+- `record_impact_answer` - Save the person's answer for one area (agents never answer)
 
 ## Master Plan
 

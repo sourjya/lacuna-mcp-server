@@ -1,6 +1,6 @@
 """Small default tool profile for Lacuna (task A5, contract v1.0).
 
-The default `core` profile exposes five tools so the agent starts with a
+The default `core` profile exposes seven tools so the agent starts with a
 small, clear surface instead of 76 tools:
 
 - scan: run selected detectors over a scope and write findings.json.
@@ -8,6 +8,8 @@ small, clear surface instead of 76 tools:
 - list_findings: compact list across every detector store.
 - get_finding: one finding with its hints and fingerprint.
 - explain_rule: the why and fix for a rule ID.
+- impact_questions / record_impact_answer: the guided impact setup
+  (LCN-10 step 5); the agent asks, the person answers.
 
 The full profile registers the original tool modules unchanged. This file
 is the only place that defines the core surface, so server.py can choose
@@ -233,18 +235,54 @@ def _scan(detectors: list[str] | None = None, scope: str = ".") -> str:
 
 
 # ──────────────────────────────────────────────
+# Impact setup (LCN-10 step 5, ADR-001 decision 3)
+# ──────────────────────────────────────────────
+
+
+def _impact_questions(scope: str = ".") -> str:
+    """Return the guided impact questions for a repo as JSON text.
+
+    The agent shows these to the person word for word and relays the
+    person's choice to `record_impact_answer`.
+    """
+    from lacuna_mcp_server.impact.guided import impact_questions
+
+    root = Path(scope)
+    if not root.is_dir():
+        return f"Error: scope is not a directory: {scope}"
+    return json.dumps(impact_questions(root), indent=2)
+
+
+def _record_impact_answer(scope: str, path: str, answer: str, answered_by: str, reason: str | None = None) -> str:
+    """Record a person's impact answer, or say which guard refused it."""
+    from lacuna_mcp_server.impact.guided import ImpactAnswerError, record_impact_answer
+
+    root = Path(scope)
+    if not root.is_dir():
+        return f"Error: scope is not a directory: {scope}"
+    try:
+        area = record_impact_answer(root, path, answer, answered_by=answered_by, reason=reason)
+    except ImpactAnswerError as exc:
+        return f"Refused: {exc}"
+    if area is None:
+        return f"{path}: not sure, nothing recorded"
+    return f"{path}: impact {area['impact']}, {area['source']}"
+
+
+# ──────────────────────────────────────────────
 # MCP registration
 # ──────────────────────────────────────────────
 
 
 def register_tools(mcp: FastMCP) -> None:
-    """Register the five core-profile tools on the provided server.
+    """Register the seven core-profile tools on the provided server.
 
     The full profile does not call this function; it registers the
     original tool modules instead.
 
-    Side effects: registers scan, summary, list_findings, get_finding and
-    explain_rule on the provided FastMCP server.
+    Side effects: registers scan, summary, list_findings, get_finding,
+    explain_rule, impact_questions and record_impact_answer on the
+    provided FastMCP server.
     """
 
     @mcp.tool()
@@ -275,3 +313,24 @@ def register_tools(mcp: FastMCP) -> None:
     async def explain_rule(ctx: Context, rule_id: str) -> str:
         """Explain a rule ID with its why and concrete fix."""
         return _explain_rule(rule_id)
+
+    @mcp.tool()
+    async def impact_questions(ctx: Context, scope: str = ".") -> str:
+        """List the guided impact questions (up to six areas, then two open ones).
+
+        Show each question and its answers to the person exactly as given.
+        You may ask; you must never answer for the person.
+        """
+        return _impact_questions(scope)
+
+    @mcp.tool()
+    async def record_impact_answer(
+        ctx: Context, path: str, answer: str, answered_by: str, scope: str = ".", reason: str | None = None
+    ) -> str:
+        """Save the person's answer for one area of .lacuna/impact.json.
+
+        answer is one of the labels impact_questions returned, or "Not sure".
+        answered_by must be "person" and only when the person chose it; any
+        other value is refused. Lowering an area drafted at 5 needs reason.
+        """
+        return _record_impact_answer(scope, path, answer, answered_by=answered_by, reason=reason)

@@ -1,6 +1,7 @@
 """Tests for the LACUNA_PROFILE tool profile (task A5).
 
-The core profile exposes exactly the five contract tools. The full profile
+The core profile exposes exactly the five contract tools plus the two
+impact setup tools (LCN-10 step 5, ADR-001 decision 3). The full profile
 keeps every tool. The instruction validator must pass in both.
 """
 
@@ -11,7 +12,15 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).parents[2]
-CORE_TOOLS = {"scan", "summary", "list_findings", "get_finding", "explain_rule"}
+CORE_TOOLS = {
+    "scan",
+    "summary",
+    "list_findings",
+    "get_finding",
+    "explain_rule",
+    "impact_questions",
+    "record_impact_answer",
+}
 
 
 def _run_server_snippet(profile: str | None, snippet: str) -> object:
@@ -37,8 +46,7 @@ def _tool_names(profile: str | None) -> list[str]:
     """Return registered tool names for a profile."""
     return _run_server_snippet(
         profile,
-        "import json; from lacuna_mcp_server.server import mcp; "
-        "print(json.dumps(sorted(mcp._tool_manager._tools)))",
+        "import json; from lacuna_mcp_server.server import mcp; print(json.dumps(sorted(mcp._tool_manager._tools)))",
     )  # type: ignore[return-value]
 
 
@@ -54,7 +62,7 @@ def _missing_instructions(profile: str | None) -> list[str]:
 
 
 class TestProfiles:
-    def test_core_profile_exposes_exactly_five_tools(self) -> None:
+    def test_core_profile_exposes_exactly_the_core_tools(self) -> None:
         assert set(_tool_names("core")) == CORE_TOOLS
 
     def test_default_profile_is_core(self) -> None:
@@ -100,7 +108,6 @@ class TestCoreTools:
         result = _scan(detectors=["local_gates"], scope=str(tmp_path))
         assert "finding" in result.lower()
         assert (tmp_path / ".lacuna" / "findings.json").exists()
-
 
 
 # ──────────────────────────────────────────────
