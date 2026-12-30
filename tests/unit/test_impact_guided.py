@@ -16,10 +16,13 @@ from lacuna_mcp_server.impact.guided import (
     MAX_QUESTIONS,
     NOT_SURE,
     OPEN_QUESTIONS,
+    TIE_BREAK_QUESTION,
     ImpactAnswerError,
     impact_questions,
     record_impact_answer,
+    record_tie_break,
     run_impact_init,
+    tie_break_question,
 )
 from lacuna_mcp_server.impact.store import load_impact
 
@@ -168,3 +171,81 @@ class TestMcpTools:
 
         result = _record_impact_answer(str(_repo(tmp_path)), "app/utils/**", _MONEY, answered_by="person")
         assert "confirmed" in result
+
+
+# ──────────────────────────────────────────────
+# Tie-break when every area is level 5 (LCN-17)
+# ──────────────────────────────────────────────
+
+
+def _all_five(root: Path) -> list[str]:
+    """Confirm every drafted area of the sample repo at level 5; return the paths."""
+    _repo(root)
+    paths = [a["path"] for a in impact_questions(root)["areas"]]
+    for path in paths:
+        record_impact_answer(root, path, _MONEY, answered_by="person")
+    return paths
+
+
+class TestTieBreak:
+    def test_no_question_when_levels_already_differ(self, tmp_path: Path) -> None:
+        _repo(tmp_path)
+        record_impact_answer(tmp_path, "app/utils/**", _TEAM_ONLY, answered_by="person")
+        assert tie_break_question(tmp_path) is None
+
+    def test_question_when_every_area_is_five(self, tmp_path: Path) -> None:
+        paths = _all_five(tmp_path)
+        data = tie_break_question(tmp_path)
+        assert data is not None
+        assert data["question"] == TIE_BREAK_QUESTION
+        assert sorted(data["areas"]) == sorted(paths)
+
+    def test_pick_keeps_one_at_five_and_demotes_the_rest(self, tmp_path: Path) -> None:
+        paths = _all_five(tmp_path)
+        record_tie_break(tmp_path, "app/billing/**", answered_by="person")
+        levels = {a["path"]: a["impact"] for a in load_impact(tmp_path)["areas"]}
+        assert levels["app/billing/**"] == 5
+        assert all(levels[p] == 4 for p in paths if p != "app/billing/**")
+        assert "app/billing/**" in _area(tmp_path, "app/store/**")["reason"]
+
+    def test_not_sure_keeps_every_area_at_five(self, tmp_path: Path) -> None:
+        paths = _all_five(tmp_path)
+        record_tie_break(tmp_path, NOT_SURE, answered_by="person")
+        assert all(_area(tmp_path, p)["impact"] == 5 for p in paths)
+
+    def test_agent_cannot_answer_the_tie_break(self, tmp_path: Path) -> None:
+        _all_five(tmp_path)
+        with pytest.raises(ImpactAnswerError):
+            record_tie_break(tmp_path, "app/billing/**", answered_by="agent")
+        assert _area(tmp_path, "app/store/**")["impact"] == 5
+
+    def test_unknown_area_is_refused(self, tmp_path: Path) -> None:
+        _all_five(tmp_path)
+        with pytest.raises(ImpactAnswerError):
+            record_tie_break(tmp_path, "nowhere/**", answered_by="person")
+
+    def test_terminal_asks_tie_break_after_all_fives(self, tmp_path: Path, capsys) -> None:
+        _repo(tmp_path)
+
+        def ask(prompt: str) -> str:
+            if "folder" in prompt.lower():
+                return ""
+            if "fix first" in prompt.lower():
+                return "1"
+            return "1"  # every area: money at risk (level 5)
+
+        assert run_impact_init(str(tmp_path), ask=ask) == 0
+        levels = sorted(a["impact"] for a in load_impact(tmp_path)["areas"])
+        assert levels.count(5) == 1 and all(level == 4 for level in levels[:-1])
+        assert TIE_BREAK_QUESTION in capsys.readouterr().out
+
+    def test_terminal_skip_keeps_all_fives(self, tmp_path: Path) -> None:
+        _repo(tmp_path)
+
+        def ask(prompt: str) -> str:
+            if "folder" in prompt.lower() or "fix first" in prompt.lower():
+                return ""
+            return "1"
+
+        assert run_impact_init(str(tmp_path), ask=ask) == 0
+        assert all(a["impact"] == 5 for a in load_impact(tmp_path)["areas"])

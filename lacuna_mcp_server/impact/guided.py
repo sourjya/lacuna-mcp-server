@@ -12,8 +12,9 @@ decision 3, r-qps-v2.md "Guards"):
 - lowering an area drafted at 5 needs a one-line reason, which is saved;
 - areas not asked about keep their draft.
 
-Known limit: the "everything is critical" tie-break question from the
-research pack is not built yet (filed on LCN-10).
+Tie-break (LCN-17): when every area ends at level 5 the ranking has no
+signal left, so the person is asked which area they would fix first. That
+area stays at 5 and the rest drop to 4. "Not sure" or a skip changes nothing.
 """
 
 from __future__ import annotations
@@ -43,6 +44,10 @@ OPEN_QUESTIONS = (
 # At most six area questions keeps setup under three minutes (ticket goal).
 MAX_QUESTIONS = 6
 PERSON = "person"
+TIE_BREAK_QUESTION = "If everything crashed at once, which area would you fix first?"
+# Level the other areas drop to after a tie-break: one step below the pick,
+# so they still rank above everything a person called less severe.
+_TIE_BREAK_LEVEL = 4
 _LEVELS = dict(ANSWERS)
 # Terminal only: re-ask a bad reply this many times, then treat it as
 # "Not sure" so a closed stdin can never loop forever.
@@ -120,6 +125,74 @@ def record_impact_answer(
     return area
 
 
+def tie_break_question(root: Path) -> dict | None:
+    """Return the tie-break question when two or more areas exist and all are level 5.
+
+    Returns:
+        {"question", "areas": [paths], "answers": paths plus "Not sure"},
+        or None when levels already differ (no tie to break).
+    """
+    areas = merged_areas(root)
+    if len(areas) < 2 or any(a.get("impact") != 5 for a in areas):
+        return None
+    paths = [a["path"] for a in areas]
+    return {"question": TIE_BREAK_QUESTION, "areas": paths, "answers": [*paths, NOT_SURE]}
+
+
+def record_tie_break(root: Path, path: str, answered_by: str) -> list[dict]:
+    """Keep the picked area at 5 and demote every other area to 4.
+
+    Args:
+        root: Repo root.
+        path: The area the person would fix first, or NOT_SURE.
+        answered_by: Must be "person", like every other impact answer.
+
+    Returns:
+        The saved areas. NOT_SURE (or no tie to break) saves them unchanged.
+
+    Raises:
+        ImpactAnswerError: for an agent answer or a path that is not an area.
+
+    Side effects: writes `.lacuna/impact.json`. Demoted areas become
+    confirmed and carry a reason naming the pick, which also satisfies the
+    "lowering a level-5 area needs a reason" guard.
+    """
+    if answered_by != PERSON:
+        raise ImpactAnswerError("an agent may ask the questions but never answer them; ask the person")
+    areas = merged_areas(root)
+    path = (path or "").strip()
+    if path in ("", NOT_SURE) or tie_break_question(root) is None:
+        save_impact(root, areas)
+        return areas
+    if path not in {a["path"] for a in areas}:
+        raise ImpactAnswerError(f"not an area: {path}")
+    for area in areas:
+        if area["path"] == path:
+            continue
+        area.update(
+            impact=_TIE_BREAK_LEVEL,
+            source=SOURCE_CONFIRMED,
+            reason=f"tie-break: {path} would be fixed first",
+        )
+    save_impact(root, areas)
+    return areas
+
+
+def _ask_tie_break(root: Path, ask: Callable[[str], str]) -> None:
+    """Ask the tie-break question in the terminal when every area is level 5."""
+    data = tie_break_question(root)
+    if data is None:
+        return
+    print(f"\nEvery area is at the top level. {TIE_BREAK_QUESTION}")
+    for number, path in enumerate(data["areas"], 1):
+        print(f"  {number}. {path}")
+    reply = ask("Number of the area to fix first (blank for not sure): ").strip()
+    if reply.isdigit() and 1 <= int(reply) <= len(data["areas"]):
+        record_tie_break(root, data["areas"][int(reply) - 1], answered_by=PERSON)
+    else:
+        print("  Kept every area at the top level.")
+
+
 def _ask_choice(ask: Callable[[str], str]) -> str:
     """Ask for 1-6 until valid; return the answer label (6 is Not sure)."""
     choices = [label for label, _ in ANSWERS] + [NOT_SURE]
@@ -177,6 +250,7 @@ def run_impact_init(directory: str = ".", ask: Callable[[str], str] | None = Non
             continue
         print(f"   {QUESTION}\n{menu}")
         _ask_area(root, f"{folder}/**", ask)
+    _ask_tie_break(root, ask)
     # Save once more so a run where every reply was skipped still writes
     # the drafted file the scan can read.
     save_impact(root, merged_areas(root))

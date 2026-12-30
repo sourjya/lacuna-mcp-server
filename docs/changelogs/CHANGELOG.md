@@ -5,6 +5,7 @@
 ### Impact file housekeeping (LCN-16)
 
 - **`.gitignore`**: `.lacuna/impact.json` and `.lacuna/baseline.json` are no longer ignored, so teams can commit them. `findings.json`, `index.json` and `runs/` stay ignored. Covered by `tests/unit/test_gitignore.py`.
+- **Tie-break question (LCN-17)**: when every area ends `lacuna impact init` at level 5, it asks "If everything crashed at once, which area would you fix first?". The pick stays at 5 and the rest drop to 4, each with a reason naming the pick. A blank reply or "Not sure" keeps all at 5. Only a person may answer. Terminal flow only; the MCP tools do not offer it yet.
 
 ### R-QPS v2, steps 3-6 (LCN-10)
 
