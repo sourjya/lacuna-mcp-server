@@ -72,7 +72,14 @@ per-finding tags.
 
 ### 3. Impact is drafted, then confirmed by guided questions (awaits Joe's OK)
 
-Nobody writes `.lacuna/impact.json` by hand. `lacuna impact draft` proposes a
+`.lacuna/impact.json` tells Lacuna how much each area of the codebase
+matters. The scan reads it to set the **impact** side of the impact ×
+likelihood score: a file in a high-impact area (payments, auth) ranks higher
+than one in a low-impact area (docs, dev tooling). Without the file every
+area gets a draft score from code heuristics, and findings are marked
+"impact assumed."
+
+Nobody writes this file by hand. `lacuna impact draft` proposes a
 level per area from what the code does. `lacuna impact init` asks at most six
 questions ("If this broke on a Friday night, what is the worst that happens?")
 and two open ones, through the terminal or the MCP tools `impact_questions`
