@@ -54,6 +54,7 @@ def reset_scan_state() -> None:
     from lacuna_mcp_server.tools.coverage_analyzer import _clear_coverage_data
     from lacuna_mcp_server.tools.deep_checks import _clear_deep_checks
     from lacuna_mcp_server.tools.gap_detector import _clear_findings
+    from lacuna_mcp_server.tools.local_gate_auditor import _clear_local_gate_findings
     from lacuna_mcp_server.tools.project_context import _clear_project_context
     from lacuna_mcp_server.tools.scoring_engine import _reset_weights
     from lacuna_mcp_server.tools.test_inventory import _clear_inventory
@@ -64,23 +65,26 @@ def reset_scan_state() -> None:
     _clear_findings()
     _clear_deep_checks()
     _clear_ci_findings()
+    _clear_local_gate_findings()
     _reset_weights()
 
 
 def collect_findings() -> list[Finding]:
     """Return the findings produced by the scan pipeline.
 
-    Gap findings (TG-) and CI findings (CI-) are the two stores the full
-    audit populates. Deep checks (DC-) are a separate interactive phase and
-    are deliberately not part of the deterministic scan.
+    Gap findings (TG-), hosted CI findings (CI-) and local gate findings
+    (LG-) are the stores the full audit populates. Deep checks (DC-) are a
+    separate interactive phase and are deliberately not part of the
+    deterministic scan.
 
     Returns:
         A new list; the stores themselves are left untouched.
     """
     from lacuna_mcp_server.tools.ci_auditor import _ci_findings
     from lacuna_mcp_server.tools.gap_detector import _findings
+    from lacuna_mcp_server.tools.local_gate_auditor import _local_gate_findings
 
-    return list(_findings.values()) + list(_ci_findings.values())
+    return list(_findings.values()) + list(_ci_findings.values()) + list(_local_gate_findings.values())
 
 
 # ──────────────────────────────────────────────

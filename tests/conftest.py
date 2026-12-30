@@ -5,7 +5,15 @@ before and after each test, ensuring test isolation without requiring
 each test file to import and call individual clear functions.
 """
 
+import os
+
 import pytest
+
+# The default production profile is core (five tools). The existing suite
+# exercises the full guided-audit surface, so pin it here before any test
+# module imports lacuna_mcp_server.server. Profile-specific tests use a
+# subprocess with their own LACUNA_PROFILE.
+os.environ.setdefault("LACUNA_PROFILE", "full")
 
 
 def _clear_all_state() -> None:
@@ -20,6 +28,7 @@ def _clear_all_state() -> None:
     from lacuna_mcp_server.tools.deep_checks import _clear_deep_checks
     from lacuna_mcp_server.tools.diff_between_runs import _clear_previous_findings
     from lacuna_mcp_server.tools.gap_detector import _clear_findings
+    from lacuna_mcp_server.tools.local_gate_auditor import _clear_local_gate_findings
     from lacuna_mcp_server.tools.project_context import _clear_project_context
     from lacuna_mcp_server.tools.remediation_planner import _clear_remediation
     from lacuna_mcp_server.tools.scoring_engine import _reset_weights
@@ -33,6 +42,7 @@ def _clear_all_state() -> None:
     _clear_findings()
     _clear_deep_checks()
     _clear_ci_findings()
+    _clear_local_gate_findings()
     _clear_remediation()
     _clear_previous_findings()
     _clear_suggestions()

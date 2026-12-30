@@ -19,6 +19,7 @@ from types import ModuleType
 from loguru import logger
 from mcp.server.fastmcp import FastMCP
 
+from lacuna_mcp_server import core_tools
 from lacuna_mcp_server.tools import apply_mode as apply_mode_mod
 from lacuna_mcp_server.tools import ast_analyzer as ast_analyzer_mod
 from lacuna_mcp_server.tools import audit_plan as audit_plan_mod
@@ -28,6 +29,7 @@ from lacuna_mcp_server.tools import data_model_types as data_model_types_mod
 from lacuna_mcp_server.tools import deep_checks as deep_checks_mod
 from lacuna_mcp_server.tools import diff_between_runs as diff_runs_mod
 from lacuna_mcp_server.tools import gap_detector as gap_detector_mod
+from lacuna_mcp_server.tools import local_gate_auditor as local_gate_auditor_mod
 from lacuna_mcp_server.tools import project_context as project_context_mod
 from lacuna_mcp_server.tools import remediation_planner as remediation_planner_mod
 from lacuna_mcp_server.tools import scoring_engine as scoring_engine_mod
@@ -59,6 +61,17 @@ Lacuna: "a gap or missing piece" - finds what's missing in your test suite.
 ## Usage
 
 Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase tools.
+
+## Core Profile (default)
+
+Set LACUNA_PROFILE=core (the default) for these five tools. Set
+LACUNA_PROFILE=full for the complete guided-audit surface below.
+
+- `scan` - Run detectors (gaps, ci, local_gates) over a scope
+- `summary` - Counts by gap type, tier and module in under 40 lines
+- `list_findings` - List findings from every detector
+- `get_finding` - Show one finding's rule, fingerprint, location, why and fix
+- `explain_rule` - Explain a rule ID with its why and concrete fix
 
 ## Master Plan
 
@@ -153,6 +166,12 @@ Use `get_test_gap_audit_plan` to start a guided audit, or call individual phase 
 - `list_ci_findings` - List CI-specific findings
 - `get_ci_summary` - CI audit summary
 
+## Local Gate Audit
+
+- `audit_local_gates` - Check Makefile, shell, git hook, .ci-config, fixture and tsconfig gates
+- `list_local_gate_findings` - List local gate findings
+- `get_local_gate_summary` - Local gate audit summary
+
 ## Phase 8: Remediation
 
 - `generate_remediation_plan` - Prioritized NOW/NEXT/LATER remediation plan
@@ -213,6 +232,7 @@ TOOL_MODULES: list[ModuleType] = [
     scoring_engine_mod,
     deep_checks_mod,
     ci_auditor_mod,
+    local_gate_auditor_mod,
     remediation_planner_mod,
     exporter_mod,
     audit_plan_mod,
@@ -222,8 +242,19 @@ TOOL_MODULES: list[ModuleType] = [
     ast_analyzer_mod,
 ]
 
-for module in TOOL_MODULES:
-    module.register_tools(mcp)  # type: ignore[attr-defined]
+# LACUNA_PROFILE selects the tool surface. Core is the default because 76
+# tool descriptions overwhelm an agent before it starts; full keeps the
+# complete guided-audit surface for interactive use.
+PROFILE = os.getenv("LACUNA_PROFILE", "core").strip().lower()
+if PROFILE not in {"core", "full"}:
+    logger.warning("Unknown LACUNA_PROFILE={profile}; using core", profile=PROFILE)
+    PROFILE = "core"
+
+if PROFILE == "core":
+    core_tools.register_tools(mcp)
+else:
+    for module in TOOL_MODULES:
+        module.register_tools(mcp)  # type: ignore[attr-defined]
 
 # ──────────────────────────────────────────────
 # Startup validation

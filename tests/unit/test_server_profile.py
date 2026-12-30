@@ -1,0 +1,102 @@
+"""Tests for the LACUNA_PROFILE tool profile (task A5).
+
+The core profile exposes exactly the five contract tools. The full profile
+keeps every tool. The instruction validator must pass in both.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).parents[2]
+CORE_TOOLS = {"scan", "summary", "list_findings", "get_finding", "explain_rule"}
+
+
+def _run_server_snippet(profile: str | None, snippet: str) -> object:
+    """Run a Python snippet in a fresh process with a profile set."""
+    env = os.environ.copy()
+    if profile is None:
+        env.pop("LACUNA_PROFILE", None)
+    else:
+        env["LACUNA_PROFILE"] = profile
+    result = subprocess.run(
+        [sys.executable, "-c", snippet],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def _tool_names(profile: str | None) -> list[str]:
+    """Return registered tool names for a profile."""
+    return _run_server_snippet(
+        profile,
+        "import json; from lacuna_mcp_server.server import mcp; "
+        "print(json.dumps(sorted(mcp._tool_manager._tools)))",
+    )  # type: ignore[return-value]
+
+
+def _missing_instructions(profile: str | None) -> list[str]:
+    """Return tools missing from SERVER_INSTRUCTIONS for a profile."""
+    return _run_server_snippet(
+        profile,
+        "import json; from lacuna_mcp_server.server import mcp, SERVER_INSTRUCTIONS; "
+        "from lacuna_mcp_server.validation.instruction_validator import "
+        "validate_instructions_against_tools as v; "
+        "print(json.dumps(v(SERVER_INSTRUCTIONS, mcp)))",
+    )  # type: ignore[return-value]
+
+
+class TestProfiles:
+    def test_core_profile_exposes_exactly_five_tools(self) -> None:
+        assert set(_tool_names("core")) == CORE_TOOLS
+
+    def test_default_profile_is_core(self) -> None:
+        assert set(_tool_names(None)) == CORE_TOOLS
+
+    def test_full_profile_exposes_all_tools(self) -> None:
+        names = set(_tool_names("full"))
+        assert len(names) >= 76
+        assert "get_test_gap_audit_plan" in names
+        assert "audit_local_gates" in names
+
+    def test_instruction_validator_passes_in_core(self) -> None:
+        assert _missing_instructions("core") == []
+
+    def test_instruction_validator_passes_in_full(self) -> None:
+        assert _missing_instructions("full") == []
+
+
+class TestCoreTools:
+    def test_summary_is_under_forty_lines(self) -> None:
+        from lacuna_mcp_server.core_tools import _summary
+        from lacuna_mcp_server.tools.gap_detector import _add_finding
+
+        for index in range(30):
+            _add_finding("unit", f"Finding {index}", "summary", "missing", risk=index % 5 + 1)
+        lines = _summary().splitlines()
+        assert len(lines) < 40
+        assert any("gap type" in line.lower() for line in lines)
+        assert any("tier" in line.lower() for line in lines)
+        assert any("module" in line.lower() for line in lines)
+
+    def test_explain_rule_returns_fix(self) -> None:
+        from lacuna_mcp_server.core_tools import _explain_rule
+
+        result = _explain_rule("LG-01")
+        assert "LG-01" in result
+        assert "fix" in result.lower()
+
+    def test_scan_tool_takes_detectors_and_scope(self, tmp_path: Path) -> None:
+        from lacuna_mcp_server.core_tools import _scan
+
+        (tmp_path / "Makefile").write_text("test:\n\tpytest -q | tail -5\n")
+        result = _scan(detectors=["local_gates"], scope=str(tmp_path))
+        assert "finding" in result.lower()
+        assert (tmp_path / ".lacuna" / "findings.json").exists()

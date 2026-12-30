@@ -479,6 +479,7 @@ def _execute_full_audit(directory: str = ".") -> str:
     from lacuna_mcp_server.tools.ci_auditor import _audit_ci_config
     from lacuna_mcp_server.tools.coverage_analyzer import _build_static_test_map
     from lacuna_mcp_server.tools.gap_detector import _detect_gaps, _findings
+    from lacuna_mcp_server.tools.local_gate_auditor import _audit_local_gates
     from lacuna_mcp_server.tools.project_context import _detect_project_stack, _set_project_context
     from lacuna_mcp_server.tools.scoring_engine import _score_all_findings
     from lacuna_mcp_server.tools.test_inventory import _run_inventory_scan
@@ -517,6 +518,13 @@ def _execute_full_audit(directory: str = ".") -> str:
     ci_result = _audit_ci_config(directory)
     lines.append("## Phase 7: CI Audit")
     lines.append(ci_result)
+    lines.append("")
+
+    # Phase 7b: Local gate audit (Makefile, shell scripts, hooks, fixtures,
+    # tsconfig). Runs locally because these gates never reach hosted CI.
+    local_gate_result = _audit_local_gates(directory)
+    lines.append("## Phase 7b: Local Gate Audit")
+    lines.append(local_gate_result)
     lines.append("")
 
     # Phase 8: Scoring

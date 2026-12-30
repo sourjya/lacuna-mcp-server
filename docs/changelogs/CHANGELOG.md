@@ -4,6 +4,9 @@
 
 ### New Features
 
+- **Local gate audit (A4)**: `audit_local_gates` checks Makefile, shell scripts, git hooks, `.ci-config`, test fixtures and app tsconfigs. LG-01 (pipe without pipefail) and LG-02 (`|| true` or /dev/null) are blocking; LG-03 (skip in connection except), LG-04 (test-count baseline below 80%), LG-05 (function-scoped schema fixture) and LG-06 (tsconfig without strict) are advisory. `_execute_full_audit` and `lacuna scan` now include the local gate audit.
+- **Core tool profile (A5)**: `LACUNA_PROFILE=core` (default) exposes exactly `scan`, `summary`, `list_findings`, `get_finding`, `explain_rule`. `LACUNA_PROFILE=full` keeps all 79 tools. The instruction validator passes in both profiles.
+
 - **`lacuna scan` CLI** (contract v1.0): model-free scan command beside the MCP server. Writes `.lacuna/findings.json` sorted by fingerprint with no timestamps, prints three-line hints, supports `--changed`, `--file`, `--format`, `--max-hints`, `--baseline` and a shrink-only `--update-baseline`. Exit 0 clean, 1 new blocking finding or stale baseline, 2 tool error.
 - **Stable fingerprints**: every finding now carries the first 12 hex of SHA-256 over rule ID, repo-relative path and symbol/test name. `compare_runs` matches on fingerprint and falls back to title for pre-v1.0 exports.
 - **Hints on every finding**: `Finding` gains `rule_id`, `why`, `fix`, `fingerprint`, `location`, `blocking` and `source`. Bundled Semgrep rules now carry a `fix` template. Empty `why`/`fix` is rejected before export.
