@@ -41,22 +41,43 @@ While in beta (0.x.y):
 <!-- CUSTOMIZE: List all files that must be updated on version bump -->
 ## Files to Update on Version Bump
 
-All version references must match:
+**The git tag is the authoritative version.** `docs/changelogs/CHANGELOG.md` is the
+authoritative human-readable record. Every other version reference is a copy that
+must be kept in sync with them.
+
+Every file that hard-codes the version string must be listed here and bumped on
+every release. kiro-rails has no build manifest, but its two installers each carry a
+version constant that gates the "already installed / upgrade" decision, so they ARE
+version files and must stay in sync with the tag:
 
 ```
-pyproject.toml              -> version = "0.2.0"
-package.json                -> "version": "0.2.0"
+install.sh    -> CURRENT_VERSION="0.18.0"
+install.ps1   -> $CurrentVersion = "0.18.0"
+```
+
+(These drifted to 0.15.0 while tags reached 0.17.3 precisely because this list did
+not name them. A version reference not on this list is one that silently
+never gets bumped.) If you fork kiro-rails into a project WITH a build manifest, add
+`pyproject.toml` / `package.json` here too; if you strip the installers, remove this
+block rather than pointing the checklist at a file that does not exist.
+
+Verify tags and changelog agree before releasing:
+
+```bash
+git tag -l "v*" | sort -V | tail -1                        # latest tag
+grep -m1 -oE '^## [0-9-]+ - v[0-9.]+' docs/changelogs/CHANGELOG.md   # latest documented
 ```
 
 ## Release Checklist
 
 1. All tests pass
 2. Lint clean
-3. Update version in all version files
+3. Update version in all version files listed above (skip if the project has none)
 4. Update `docs/changelogs/CHANGELOG.md` - move Unreleased items under the new version header with date
-5. Commit: `chore: release vX.X.X`
-6. Tag: `git tag -a vX.X.X -m "vX.X.X - brief description"`
-7. Push: `git push origin main --tags`
+5. **Regenerate the Claude bonus layer** - the committed `.claude/` tree is a generated artifact and MUST be refreshed before tagging: `bash scripts/export-to-claude.sh && git add .claude`. Verify it is in sync with `bash scripts/check-claude-fresh.sh` (must print `OK`).
+6. Commit: `chore: release vX.X.X`
+7. Tag: `git tag -a vX.X.X -m "vX.X.X - brief description"`
+8. Push: `git push origin main --tags`
 
 ## Tag Format
 
