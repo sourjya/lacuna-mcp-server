@@ -5,6 +5,10 @@ description = "Lacuna MCP Server - find the missing pieces in your test suite"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    # Security note (2026-12-30): the locked mcp 1.27.0 has 8 published
+    # advisories, all fixed in mcp 2.2.0. 2.x is a major version with
+    # breaking API changes (FastMCP/Context in server.py and tools/), so the
+    # upgrade is tracked as its own change rather than bumped here.
     "mcp[cli]>=1.6.0",
     "pydantic>=2.10.6",
     "loguru>=0.7.0",

@@ -2,8 +2,18 @@
 
 ## Unreleased
 
+### Security
+
+- `apply_test_skeleton` no longer overwrites files: it creates the test file with exclusive mode and returns an error if it exists (user tests and same-stem sources are safe).
+- Generated test skeletons can no longer carry injected code: finding text is collapsed to one line, docstrings are emitted with `repr()`, names are reduced to identifiers, and apply mode refuses a source stem that is not a Python identifier.
+- `lacuna scan --changed/--file` checks stale baseline entries against the whole repo, so a scoped CI run no longer fails on out-of-scope baseline entries.
+- `--update-baseline` with `--changed` or `--file` is refused (exit 2) instead of deleting accepted fingerprints for other files.
+- `lacuna scan --file` no longer overwrites `.lacuna/findings.json`; findings and baseline files are written atomically (temp file + `os.replace`).
+- `pyproject.toml` notes the 8 advisories against the locked `mcp` 1.27.0 (fixed in 2.2.0); the major-version upgrade is tracked separately.
+
 ### Documentation
 
+- New `docs/guide/methodology.md`: why the six gap types, the local gate rules LG-01 to LG-06 and R-QPS exist, with examples, and how the weighted priority score and tiers are built. Linked from the README and the guide index.
 - README reshaped into a ~600-word landing page with badges and a doc index. Full content moved to `docs/guide/` (install, scan CLI, detection rules, MCP tools, credits) with a guide index. New `docs/guide/kiro-rails-integration.md` mirrors the Kiro Rails side. Scan CLI page notes planned run history (`.lacuna/runs/`) and `trend.html` reports.
 - README rewritten for v1.0: `lacuna scan` CLI, scan modes, contract v1.0 (findings.json, hints, exit codes, baseline ratchet), local gate audit, tool profiles, install. Architecture doc gains the scan pipeline and profile-based registration.
 

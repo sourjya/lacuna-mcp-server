@@ -209,3 +209,96 @@ class TestBaseline:
         current = [_finding(fingerprint="cccccccccccc")]
         update_baseline(baseline, current)
         assert load_baseline(baseline) == set()
+
+
+# ──────────────────────────────────────────────
+# Scoped runs must not damage the baseline or the full findings file
+# ──────────────────────────────────────────────
+
+
+def _two_file_findings() -> list[Finding]:
+    """Two non-blocking findings on two different files, for scope tests."""
+    from lacuna_mcp_server.models.finding_models import Evidence
+
+    return [
+        _finding(
+            id="TG-001", fingerprint="aaaaaaaaaaaa", location="src/a.py:1",
+            evidence=Evidence(files=["src/a.py"]),
+        ),
+        _finding(
+            id="TG-002", fingerprint="bbbbbbbbbbbb", location="src/b.py:1",
+            evidence=Evidence(files=["src/b.py"]),
+        ),
+    ]
+
+
+@pytest.fixture
+def two_file_repo(tmp_path: Path, monkeypatch) -> Path:
+    """A repo whose scan always yields the two findings above, baselined."""
+    import lacuna_mcp_server.scan as scan_module
+
+    _make_repo(tmp_path)
+    monkeypatch.setattr(scan_module, "collect_findings", _two_file_findings)
+    (tmp_path / ".lacuna").mkdir()
+    (tmp_path / ".lacuna" / "baseline.json").write_text(
+        json.dumps({"fingerprints": ["aaaaaaaaaaaa", "bbbbbbbbbbbb"]})
+    )
+    return tmp_path
+
+
+class TestScopedScanSafety:
+    def test_file_scope_does_not_report_other_files_as_stale(self, two_file_repo: Path) -> None:
+        """Baseline entries for out-of-scope files are not stale (finding 3)."""
+        assert run_scan(str(two_file_repo), file_path="src/a.py") == 0
+
+    def test_stale_entry_still_fails_a_scoped_run(self, two_file_repo: Path) -> None:
+        """A fingerprint gone from the whole repo is still stale in a scoped run."""
+        baseline = two_file_repo / ".lacuna" / "baseline.json"
+        baseline.write_text(
+            json.dumps({"fingerprints": ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"]})
+        )
+        assert run_scan(str(two_file_repo), file_path="src/a.py") == 1
+
+    def test_update_baseline_with_file_scope_is_refused(self, two_file_repo: Path) -> None:
+        """--update-baseline with --file exits 2 and leaves the baseline alone (finding 4)."""
+        from lacuna_mcp_server.cli import main
+
+        baseline = two_file_repo / ".lacuna" / "baseline.json"
+        before = baseline.read_text()
+        code = main(["scan", str(two_file_repo), "--file", "src/a.py", "--update-baseline"])
+        assert code == 2
+        assert baseline.read_text() == before
+
+    def test_update_baseline_with_changed_scope_is_refused(self, two_file_repo: Path) -> None:
+        with pytest.raises(ValueError, match="update-baseline"):
+            run_scan(str(two_file_repo), changed="HEAD", update=True)
+
+    def test_file_scan_keeps_full_findings_file(self, two_file_repo: Path) -> None:
+        """A per-save --file scan must not overwrite the full findings (finding 5)."""
+        assert run_scan(str(two_file_repo)) == 0
+        findings_file = two_file_repo / ".lacuna" / "findings.json"
+        full = findings_file.read_text()
+        assert len(json.loads(full)["findings"]) == 2
+        assert run_scan(str(two_file_repo), file_path="src/a.py") == 0
+        assert findings_file.read_text() == full
+
+    def test_write_findings_is_atomic(self, tmp_path: Path, monkeypatch) -> None:
+        """A failed write leaves the old findings file intact, not truncated."""
+        from lacuna_mcp_server import scan as scan_module
+
+        scan_module.write_findings(tmp_path, [_finding()])
+        target = tmp_path / ".lacuna" / "findings.json"
+        before = target.read_text()
+
+        real_write = Path.write_text
+
+        def _half_write(self: Path, data: str, *args: object, **kwargs: object) -> int:
+            # Simulate a kill mid-write: half the bytes land, then the write dies.
+            real_write(self, data[: len(data) // 2])
+            raise OSError("killed mid-write")
+
+        monkeypatch.setattr(Path, "write_text", _half_write)
+        with pytest.raises(OSError):
+            scan_module.write_findings(tmp_path, [_finding()])
+        assert target.read_text() == before
+        assert [p.name for p in target.parent.iterdir()] == ["findings.json"]

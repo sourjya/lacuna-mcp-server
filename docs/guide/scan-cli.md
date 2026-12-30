@@ -14,11 +14,11 @@ lacuna scan [DIR] [--changed REF] [--file PATH]
 |------|---------|--------------|
 | `DIR` | `.` | Repo root to scan |
 | `--changed REF` | off | Keep only findings on files that differ from git `REF` (plus untracked files) |
-| `--file PATH` | off | Keep only findings for one file |
+| `--file PATH` | off | Keep only findings for one file. Does not rewrite `findings.json`, so a per-save hook keeps the full-repo results |
 | `--format` | `hints` | `hints` prints 3-line hints; `json` prints the findings document |
 | `--max-hints N` | `10` | Maximum hints printed (`0` prints none) |
 | `--baseline FILE` | `.lacuna/baseline.json` | Baseline of accepted fingerprints |
-| `--update-baseline` | off | Drop baseline fingerprints that no longer appear. Never adds one |
+| `--update-baseline` | off | Drop baseline fingerprints that no longer appear. Never adds one. Refused (exit `2`) with `--changed` or `--file` |
 
 ## Scan modes
 
@@ -102,6 +102,8 @@ A bare JSON list also works. A missing file is an empty baseline.
 - A blocking finding whose fingerprint is in the baseline does not fail the scan.
 - The baseline only shrinks. When a listed finding is fixed, the scan exits `1` until you remove the stale entry; `--update-baseline` removes it for you.
 - `--update-baseline` never adds fingerprints. Accepting a finding is a deliberate human edit.
+- Stale entries are checked against the whole repo, even in a `--changed` or `--file` run, so baseline entries for files outside the scope are never reported stale.
+- `findings.json` and the baseline are written to a temp file and swapped in, so a killed scan never leaves a truncated file.
 
 ### Example CI step
 

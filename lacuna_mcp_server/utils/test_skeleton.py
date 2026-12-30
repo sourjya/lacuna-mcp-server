@@ -10,7 +10,31 @@ See also: code-review-2026-04-17.md finding F-04
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
+
+
+def one_line(text: str) -> str:
+    """Collapse text onto a single line.
+
+    Justification: finding titles, actions and paths come from scanned
+    repos and from model output, so they are untrusted. Interpolated into
+    a `#` comment, any line break would end the comment and turn the rest
+    into live code in the generated file. str.splitlines() splits on every
+    line terminator Python honours (\\n, \\r, \\f, \\v, \\x1c-\\x1e,
+    \\x85, U+2028, U+2029), so joining its parts with spaces is safe.
+    """
+    return " ".join(text.splitlines())
+
+
+def _identifier(stem: str) -> str:
+    """Turn a file stem into a safe Python/JS identifier fragment.
+
+    Justification: the stem becomes part of `def test_<stem>`; any
+    character outside [A-Za-z0-9_] could change the syntax of the line.
+    """
+    return re.sub(r"\W", "_", stem, flags=re.ASCII) or "module"
 
 
 def generate_test_skeleton(
@@ -36,19 +60,25 @@ def generate_test_skeleton(
     Returns:
         Code string (without markdown fences - caller adds those).
     """
-    stem = Path(source_path).stem
-    action = recommended_action or "Implement test"
+    # Security: every interpolated value is untrusted (see one_line). Text
+    # goes into comments only after one_line(), into Python docstrings via
+    # repr() so it is always a closed string literal, and into names only
+    # after _identifier().
+    source_path = one_line(source_path)
+    gap_type = one_line(gap_type)
+    stem = _identifier(Path(source_path).stem)
+    action = one_line(recommended_action) or "Implement test"
 
     if language in ("Python",):
         module_path = source_path.replace("/", ".").replace(".py", "")
         lines = [
-            f'"""Tests for {source_path} - addresses {gap_type} gap."""',
+            repr(f"Tests for {source_path} - addresses {gap_type} gap."),
             "",
             f"# import from {module_path}",
             "",
             "",
             f"def test_{stem}_basic():",
-            f'    """Verify basic behavior of {stem}."""',
+            f"    {repr(f'Verify basic behavior of {stem}.')}",
             f"    # TODO: {action}",
             "    pass",
         ]
@@ -57,7 +87,7 @@ def generate_test_skeleton(
                 "",
                 "",
                 f"def test_{stem}_edge_cases():",
-                f'    """Verify edge cases and error paths for {stem}."""',
+                f"    {repr(f'Verify edge cases and error paths for {stem}.')}",
                 "    # TODO: Add negative path tests, boundary conditions",
                 "    pass",
             ])
@@ -65,7 +95,7 @@ def generate_test_skeleton(
 
     if language in ("JavaScript", "TypeScript"):
         return (
-            f"describe('{stem}', () => {{\n"
+            f"describe({json.dumps(stem)}, () => {{\n"
             f"  it('should handle basic case', () => {{\n"
             f"    // TODO: {action}\n"
             f"  }});\n"

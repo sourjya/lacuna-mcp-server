@@ -108,3 +108,75 @@ class TestApplyTestSkeleton:
         fid = _seed_apply(tmp_path)
         result = _apply_test_skeleton(fid)
         assert "test_auth" in result
+
+
+# ──────────────────────────────────────────────
+# Security: no clobbering, no code injection
+# ──────────────────────────────────────────────
+
+
+class TestApplySkeletonSafety:
+    """Regression tests for the apply_test_skeleton security findings."""
+
+    def test_does_not_overwrite_existing_file(self, tmp_path: Path) -> None:
+        """An existing user test file is never clobbered (finding 1)."""
+        fid = _seed_apply(tmp_path)
+        existing = tmp_path / "tests" / "test_auth.py"
+        existing.parent.mkdir(parents=True)
+        existing.write_text("# user's own tests\n")
+        result = _apply_test_skeleton(fid)
+        assert "already exists" in result.lower()
+        assert existing.read_text() == "# user's own tests\n"
+
+    def test_second_finding_with_same_stem_does_not_overwrite(self, tmp_path: Path) -> None:
+        """Two sources sharing a stem must not overwrite each other."""
+        fid = _seed_apply(tmp_path)
+        _apply_test_skeleton(fid)
+        first = (tmp_path / "tests" / "test_auth.py").read_text()
+        _add_finding("unit", "No test for lib/auth.py", "s", "missing",
+                     evidence_files=["lib/auth.py"])
+        fid2 = list(_findings.keys())[-1]
+        result = _apply_test_skeleton(fid2)
+        assert "already exists" in result.lower()
+        assert (tmp_path / "tests" / "test_auth.py").read_text() == first
+
+    def test_injected_title_and_action_stay_inert(self, tmp_path: Path) -> None:
+        """Newlines in finding text cannot break out into code (finding 2)."""
+        import ast
+
+        _set_project_context(audit_mode="apply", repo_root=str(tmp_path))
+        payload = '"""\nimport os; os.system(\'echo pwned\')\n'
+        _add_finding("unit", "t" + payload, "s", "missing",
+                     recommended_action="x" + payload, evidence_files=["src/auth.py"])
+        fid = list(_findings.keys())[-1]
+        _apply_test_skeleton(fid)
+        content = (tmp_path / "tests" / "test_auth.py").read_text()
+        tree = ast.parse(content)
+        # Only the docstring and test functions; no import or call at top level.
+        assert not any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in ast.walk(tree))
+        top = [type(n).__name__ for n in tree.body]
+        assert set(top) <= {"Expr", "FunctionDef"}
+
+    def test_non_identifier_stem_is_refused(self, tmp_path: Path) -> None:
+        """A source stem that is not a Python identifier is refused."""
+        _set_project_context(audit_mode="apply", repo_root=str(tmp_path))
+        _add_finding("unit", "t", "s", "missing",
+                     evidence_files=["src/bad name(x).py"])
+        fid = list(_findings.keys())[-1]
+        result = _apply_test_skeleton(fid)
+        assert "identifier" in result.lower()
+        assert not (tmp_path / "tests").exists()
+
+    def test_generator_collapses_every_line_break(self) -> None:
+        """\\r, \\f and U+2028 also end a comment line; none may survive."""
+        import ast
+
+        from lacuna_mcp_server.utils.test_skeleton import generate_test_skeleton
+
+        for brk in ("\r", "\f", " ", "\r\n"):
+            code = generate_test_skeleton(
+                source_path="src/auth.py",
+                recommended_action=f"x{brk}import os{brk}os.system('pwned')",
+            )
+            tree = ast.parse(code)
+            assert not any(isinstance(n, ast.Import) for n in ast.walk(tree)), repr(brk)

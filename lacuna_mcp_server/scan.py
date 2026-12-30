@@ -23,7 +23,9 @@ See also: docs/architecture/master-spec.md section 9.3 (diffing between runs)
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -195,6 +197,29 @@ def build_findings_document(findings: Sequence[Finding], repo_root: Path) -> dic
     return {"schema_version": SCHEMA_VERSION, "findings": entries}
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write text to path so readers see either the old file or the new one.
+
+    Justification: a hook that is killed on timeout mid-write used to leave
+    a truncated JSON file behind. Writing a sibling temp file and swapping
+    it in with os.replace (atomic on POSIX and Windows for one volume)
+    means a crash leaves the previous file untouched.
+
+    Side effects: creates and removes a temp file next to path.
+    Raises: OSError if the write or the rename fails; the temp file is
+    removed first so no stray file is left in `.lacuna/`.
+    """
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        tmp_path.write_text(text)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def write_findings(directory: Path, findings: Sequence[Finding]) -> Path:
     """Write `.lacuna/findings.json` and return its path.
 
@@ -207,7 +232,7 @@ def write_findings(directory: Path, findings: Sequence[Finding]) -> Path:
     lacuna_dir.mkdir(parents=True, exist_ok=True)
     document = build_findings_document(findings, directory)
     path = lacuna_dir / _FINDINGS_FILENAME
-    path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    _atomic_write_text(path, json.dumps(document, indent=2, sort_keys=True) + "\n")
     return path
 
 
@@ -262,7 +287,7 @@ def update_baseline(path: Path, findings: Iterable[Finding]) -> set[str]:
     kept = load_baseline(path) & current
     path.parent.mkdir(parents=True, exist_ok=True)
     document = {"schema_version": SCHEMA_VERSION, "fingerprints": sorted(kept)}
-    path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    _atomic_write_text(path, json.dumps(document, indent=2, sort_keys=True) + "\n")
     return kept
 
 
@@ -385,9 +410,12 @@ def run_scan(
 
     Raises:
         FileNotFoundError: if directory does not exist.
-        ValueError: if max_hints is negative or a hint is empty.
+        ValueError: if max_hints is negative, a hint is empty, or update
+            is combined with changed or file_path.
 
-    Side effects: writes `.lacuna/findings.json`; optionally the baseline.
+    Side effects: writes `.lacuna/findings.json` (skipped for a file_path
+    scan, so a per-save hook cannot wipe the full-repo results);
+    optionally the baseline.
     """
     from lacuna_mcp_server.tools.step_orchestrator import _execute_full_audit
 
@@ -398,10 +426,19 @@ def run_scan(
         raise ValueError("max-hints must be zero or greater")
     if output_format not in {"hints", "json"}:
         raise ValueError(f"unknown format: {output_format}")
+    if update and (changed or file_path):
+        # A scoped run only sees part of the repo, so shrinking the baseline
+        # to its findings would delete accepted fingerprints for every
+        # out-of-scope file.
+        raise ValueError("--update-baseline cannot be combined with --changed or --file")
 
     reset_scan_state()
     _execute_full_audit(str(root))
-    findings = _scope_findings(collect_findings(), root, changed, file_path)
+    # The audit always runs on the whole repo. Keep the unscoped set: the
+    # stale-baseline check must compare against every finding, or a scoped
+    # run reports out-of-scope baseline entries as stale and fails.
+    all_findings = collect_findings()
+    findings = _scope_findings(all_findings, root, changed, file_path)
 
     baseline_path = Path(baseline) if baseline else root / ".lacuna" / _BASELINE_FILENAME
     if not baseline_path.is_absolute():
@@ -410,8 +447,12 @@ def run_scan(
         update_baseline(baseline_path, findings)
     accepted = load_baseline(baseline_path)
 
-    findings_path = write_findings(root, findings).resolve()
-    code, new_blocking, stale = evaluate_gate(findings, accepted)
+    # A --file scan is the per-save editor hook; it must not replace the
+    # full-repo findings file with one file's findings.
+    findings_path = None if file_path else write_findings(root, findings).resolve()
+    _, new_blocking, _ = evaluate_gate(findings, accepted)
+    _, _, stale = evaluate_gate(all_findings, accepted)
+    code = 1 if new_blocking or stale else 0
 
     if output_format == "json":
         print(json.dumps(build_findings_document(findings, root), indent=2, sort_keys=True))
@@ -428,7 +469,7 @@ def run_scan(
         hints = [format_hint(f, root) for f in ordered[:max_hints]]
         if hints:
             print("\n".join(hints))
-        if ordered:
+        if ordered and findings_path:
             print(findings_path)
         if stale:
             print(f"baseline: {len(stale)} fingerprint(s) no longer appear; remove them from {baseline_path}")
