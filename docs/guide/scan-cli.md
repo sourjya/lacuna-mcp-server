@@ -120,12 +120,43 @@ All output goes to `.lacuna/` in the scanned repo (gitignore it):
 .lacuna/
   findings.json                       # lacuna scan, contract v1.0, deterministic
   baseline.json                       # accepted fingerprints (optional, commit this one)
+  runs/2026-12-30-211500.json         # copy of findings.json per full scan
+  index.json                          # one summary row per full scan
   audit_report_<timestamp>.json/.md   # export_audit_report (full profile)
   findings_<timestamp>.json           # export_findings_json (full profile)
 ```
 
 `compare_runs` diffs two runs by fingerprint (falling back to title for pre-v1.0 exports): new, resolved and persisting findings.
 
-## Planned: history and trend reports
+## Run history
 
-Not built yet, and no date is promised. The plan is for each `lacuna scan` run to save its findings under `.lacuna/runs/`, so a repo keeps a history of scans, and to generate a `trend.html` report from that history showing how findings rise and fall over time. Until then, `findings.json` holds only the latest scan.
+Every **full** `lacuna scan` (no `--changed`, no `--file`) keeps a record:
+
+- **`.lacuna/runs/YYYY-MM-DD-HHMMSS.json`**: a copy of that scan's `findings.json`, named for the time the scan *started* (local time). Two scans in the same second get a `-1`, `-2` suffix. Existing run files are never overwritten.
+- **`.lacuna/index.json`**: one row per run, appended at the end of the scan.
+
+```json
+{
+  "schema_version": "1.0",
+  "runs": [
+    {
+      "timestamp": "2026-12-30T21:15:00+07:00",
+      "file": "runs/2026-12-30-211500.json",
+      "total": 42,
+      "blocking": 8,
+      "advisory": 34,
+      "duration_ms": 1234
+    }
+  ]
+}
+```
+
+`blocking` counts findings that can fail the gate (`blocking: true` and `source: tool`); `advisory` is the rest.
+
+`--changed` and `--file` scans cover only part of the repo, so they add no run and leave the index alone; otherwise the trend would jump for no real reason. A missing or corrupt `index.json` is replaced with a fresh one instead of failing the scan. `lacuna init` creates `runs/` and an empty index up front.
+
+The MCP tool `get_trend_report` reads this index, so it needs no file paths: it shows the finding count per run, the velocity (improving, degrading or stable), the gap types in the latest run and findings present in every run. History loaded by hand with `load_run_history` still takes precedence.
+
+### Planned: HTML trend report
+
+Not built yet, and no date is promised: a `trend.html` report generated from the index.

@@ -32,7 +32,9 @@ class TestFreshProject:
             "schema_version": SCHEMA_VERSION, "tool_profile": "core",
         }
         assert (tmp_path / ".gitignore").read_text() == ".lacuna/\n"
-        assert not (tmp_path / ".lacuna" / "runs").exists()
+        # Run history (spec change: init now prepares it for `lacuna scan`).
+        assert (tmp_path / ".lacuna" / "runs").is_dir()
+        assert _lacuna(tmp_path, "index.json") == {"runs": [], "schema_version": SCHEMA_VERSION}
 
         out = capsys.readouterr().out
         assert "Lacuna initialized" in out
@@ -53,19 +55,20 @@ class TestFreshProject:
 class TestIdempotent:
     def test_second_run_changes_nothing_and_reports_skips(self, tmp_path: Path, capsys) -> None:
         run_init(str(tmp_path))
-        before = {p.name: p.read_text() for p in (tmp_path / ".lacuna").iterdir()}
+        before = {p.name: p.read_text() for p in (tmp_path / ".lacuna").iterdir() if p.is_file()}
         gitignore = (tmp_path / ".gitignore").read_text()
         capsys.readouterr()
 
         assert run_init(str(tmp_path)) == 0
 
-        after = {p.name: p.read_text() for p in (tmp_path / ".lacuna").iterdir()}
+        after = {p.name: p.read_text() for p in (tmp_path / ".lacuna").iterdir() if p.is_file()}
         assert after == before
         assert (tmp_path / ".gitignore").read_text() == gitignore
         out = capsys.readouterr().out
         assert "Skipped" in out
         assert "findings.json" in out and "already exists" in out
         assert ".gitignore already ignores .lacuna/" in out
+        assert ".lacuna/runs/ already exists" in out
         assert "Created" not in out
 
     def test_non_empty_findings_not_overwritten(self, tmp_path: Path) -> None:

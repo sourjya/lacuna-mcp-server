@@ -4,6 +4,7 @@
 
 ### New Features
 
+- **Run history and index**: every full `lacuna scan` saves `.lacuna/runs/YYYY-MM-DD-HHMMSS.json` (named for the scan start time) and appends a row (timestamp, file, total, blocking, advisory, duration_ms) to `.lacuna/index.json`. `--changed` and `--file` scans record nothing. A corrupt index is replaced, never fatal. `get_trend_report` now reads the index, so it needs no file paths (`load_run_history` still wins when used). `lacuna init` also creates `runs/` and an empty index.
 - **`lacuna init`**: one-command project setup. Creates `.lacuna/` with empty `findings.json` and `baseline.json` and a starter `config.json` (`tool_profile: core`), and appends `.lacuna/` to `.gitignore`. No prompts; idempotent (never overwrites, lists skipped steps). Documented in the README quick start and `docs/guide/install.md`.
 
 ### Security

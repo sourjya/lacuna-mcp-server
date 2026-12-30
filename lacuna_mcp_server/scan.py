@@ -26,6 +26,8 @@ import json
 import os
 import subprocess
 import tempfile
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -36,6 +38,12 @@ SCHEMA_VERSION = "1.0"
 DEFAULT_MAX_HINTS = 10
 _BASELINE_FILENAME = "baseline.json"
 _FINDINGS_FILENAME = "findings.json"
+# Run history: one timestamped copy of findings.json per full scan, plus an
+# index with one summary row per run. Read by the get_trend_report tool.
+RUNS_DIRNAME = "runs"
+INDEX_FILENAME = "index.json"
+# strftime pattern for run file names, e.g. 2026-12-30-211500.json.
+_RUN_NAME_FORMAT = "%Y-%m-%d-%H%M%S"
 
 # ──────────────────────────────────────────────
 # State and collection
@@ -381,6 +389,104 @@ def _scope_findings(
 
 
 # ──────────────────────────────────────────────
+# Run history and index
+# ──────────────────────────────────────────────
+
+
+def _scan_start_time() -> datetime:
+    """Return the current local time, with its UTC offset.
+
+    Justification: a separate function so tests can pin the clock; the
+    run file name and index timestamp both come from this one call.
+    """
+    return datetime.now().astimezone()
+
+
+def empty_index() -> dict[str, object]:
+    """Return a fresh, empty run index document."""
+    return {"schema_version": SCHEMA_VERSION, "runs": []}
+
+
+def load_index(path: Path) -> dict[str, object]:
+    """Load the run index, or return an empty one if it is missing or bad.
+
+    A corrupt index must never break a scan: the index is a convenience
+    for trend reports, while the run files it points at are the record.
+    So an unreadable or wrongly shaped file is replaced, not raised.
+    """
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return empty_index()
+    if not isinstance(data, dict) or not isinstance(data.get("runs"), list):
+        return empty_index()
+    data["schema_version"] = SCHEMA_VERSION
+    return data
+
+
+def _save_run(lacuna_dir: Path, findings_path: Path, started: datetime) -> str:
+    """Copy findings.json to runs/<start time>.json and return its name.
+
+    Two scans in the same second would share a name, so a numeric suffix
+    is added (-1, -2, ...). The file is created with mode "x", so an
+    existing run file is never overwritten.
+
+    Side effects: creates `.lacuna/runs/` and one file in it.
+    """
+    runs_dir = lacuna_dir / RUNS_DIRNAME
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    text = findings_path.read_text()
+    stem = started.strftime(_RUN_NAME_FORMAT)
+    attempt = 0
+    while True:
+        name = f"{stem}.json" if attempt == 0 else f"{stem}-{attempt}.json"
+        try:
+            with (runs_dir / name).open("x") as handle:
+                handle.write(text)
+            return name
+        except FileExistsError:
+            attempt += 1
+
+
+def record_run(
+    lacuna_dir: Path,
+    findings_path: Path,
+    findings: Sequence[Finding],
+    started: datetime,
+    duration_ms: int,
+) -> dict[str, object]:
+    """Save a run file and append its summary row to `.lacuna/index.json`.
+
+    Called only for full scans: a --file or --changed result covers part
+    of the repo and would make the trend jump for no real reason.
+
+    Returns:
+        The index entry that was appended.
+
+    Side effects: writes one run file; rewrites the index atomically.
+    """
+    name = _save_run(lacuna_dir, findings_path, started)
+    blocking = sum(1 for f in findings if f.blocking and f.source == "tool")
+    entry: dict[str, object] = {
+        "timestamp": started.isoformat(timespec="seconds"),
+        "file": f"{RUNS_DIRNAME}/{name}",
+        "total": len(findings),
+        "blocking": blocking,
+        "advisory": len(findings) - blocking,
+        "duration_ms": duration_ms,
+    }
+    index_path = lacuna_dir / INDEX_FILENAME
+    index = load_index(index_path)
+    runs = index["runs"]
+    if not isinstance(runs, list):  # load_index guarantees a list; narrows the type
+        runs = []
+        index["runs"] = runs
+    runs.append(entry)
+    _atomic_write_text(index_path, json.dumps(index, indent=2, sort_keys=True) + "\n")
+    return entry
+
+
+# ──────────────────────────────────────────────
 # Entry point
 # ──────────────────────────────────────────────
 
@@ -415,7 +521,9 @@ def run_scan(
 
     Side effects: writes `.lacuna/findings.json` (skipped for a file_path
     scan, so a per-save hook cannot wipe the full-repo results);
-    optionally the baseline.
+    optionally the baseline. A full scan (no changed, no file_path) also
+    saves `.lacuna/runs/<start time>.json` and appends to
+    `.lacuna/index.json`.
     """
     from lacuna_mcp_server.tools.step_orchestrator import _execute_full_audit
 
@@ -432,6 +540,8 @@ def run_scan(
         # out-of-scope file.
         raise ValueError("--update-baseline cannot be combined with --changed or --file")
 
+    started = _scan_start_time()
+    clock = time.monotonic()
     reset_scan_state()
     _execute_full_audit(str(root))
     # The audit always runs on the whole repo. Keep the unscoped set: the
@@ -453,6 +563,9 @@ def run_scan(
     _, new_blocking, _ = evaluate_gate(findings, accepted)
     _, _, stale = evaluate_gate(all_findings, accepted)
     code = 1 if new_blocking or stale else 0
+    if findings_path is not None and not changed:
+        duration_ms = int((time.monotonic() - clock) * 1000)
+        record_run(root / ".lacuna", findings_path, findings, started, duration_ms)
 
     if output_format == "json":
         print(json.dumps(build_findings_document(findings, root), indent=2, sort_keys=True))

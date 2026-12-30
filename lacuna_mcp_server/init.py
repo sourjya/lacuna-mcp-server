@@ -7,6 +7,8 @@ Architecture role:
     - `.lacuna/findings.json`  empty findings document (scan contract v1.0)
     - `.lacuna/baseline.json`  empty accepted-fingerprint list
     - `.lacuna/config.json`    starter config (tool profile "core")
+    - `.lacuna/index.json`     empty run index (one row per full scan)
+    - `.lacuna/runs/`          timestamped copies of findings per full scan
     - a `.lacuna/` line in `.gitignore`, because the folder holds
       per-machine scan output that must not be committed
 
@@ -19,7 +21,8 @@ Key design decisions:
       the existence check and the create are one atomic call.
     - The schema_version is scan.SCHEMA_VERSION, so these files match what
       `lacuna scan` itself writes.
-    - `.lacuna/runs/` is not created here; run history is planned separately.
+    - `.lacuna/runs/` and an empty `.lacuna/index.json` are created so the
+      run history `lacuna scan` records has a home from the first run.
 
 See also: scan.py for the findings and baseline formats.
 """
@@ -29,7 +32,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lacuna_mcp_server.scan import SCHEMA_VERSION
+from lacuna_mcp_server.scan import RUNS_DIRNAME, SCHEMA_VERSION, empty_index
 
 # The gitignore line init adds. Written with a trailing slash so git only
 # ignores a directory of that name.
@@ -50,6 +53,7 @@ def _starter_files() -> dict[str, dict[str, object]]:
         "findings.json": {"findings": [], "schema_version": SCHEMA_VERSION},
         "baseline.json": {"fingerprints": [], "schema_version": SCHEMA_VERSION},
         "config.json": {"schema_version": SCHEMA_VERSION, "tool_profile": "core"},
+        "index.json": empty_index(),
     }
 
 
@@ -121,6 +125,13 @@ def run_init(directory: str = ".") -> int:
     else:
         lacuna_dir.mkdir()
         created.append("Created .lacuna/ directory")
+
+    runs_dir = lacuna_dir / RUNS_DIRNAME
+    if runs_dir.is_dir():
+        skipped.append(f".lacuna/{RUNS_DIRNAME}/ already exists")
+    else:
+        runs_dir.mkdir()
+        created.append(f"Created .lacuna/{RUNS_DIRNAME}/ directory")
 
     for name, document in _starter_files().items():
         if _write_new(lacuna_dir / name, document):

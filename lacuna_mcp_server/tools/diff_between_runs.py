@@ -224,22 +224,71 @@ def _load_run_history(file_paths: list[str]) -> str:
     return f"Loaded {len(_run_history)} run(s) into history."
 
 
-def _get_trend_report() -> str:
+def _history_from_index(directory: str) -> list[list[dict]]:
+    """Load every run listed in `<directory>/.lacuna/index.json`, oldest first.
+
+    Justification: `lacuna scan` records each full scan in the index, so
+    the trend report can find its own history instead of needing file
+    paths. Run files are findings documents (`{"findings": [...]}`); a
+    run file that is missing or unreadable is skipped, matching
+    _load_run_history.
+
+    Returns:
+        One list of finding dicts per readable run, in index order.
+    """
+    from lacuna_mcp_server.scan import INDEX_FILENAME, load_index
+
+    lacuna_dir = Path(directory) / ".lacuna"
+    index = load_index(lacuna_dir / INDEX_FILENAME)
+    entries = index["runs"]
+    if not isinstance(entries, list):  # load_index guarantees a list; narrows the type
+        return []
+    history: list[list[dict]] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
+            continue
+        try:
+            data = json.loads((lacuna_dir / entry["file"]).read_text())
+        except (OSError, ValueError):
+            continue
+        findings = data.get("findings") if isinstance(data, dict) else data
+        if isinstance(findings, list):
+            history.append(findings)
+    return history
+
+
+def _get_trend_report(directory: str | None = None) -> str:
     """Generate a trend report across multiple runs.
 
     Shows finding count trajectory, gap type distribution changes,
     and velocity (improving/degrading/stable).
 
+    Source of runs: history loaded explicitly with load_run_history wins;
+    otherwise the runs recorded in `.lacuna/index.json` under directory
+    (default: the project context repo_root) are used.
+
+    Args:
+        directory: Repo root whose `.lacuna/index.json` to read, or None.
+
     Returns:
         Markdown trend report, or message if no history.
     """
-    if not _run_history:
-        return "No run history loaded. Use load_run_history with multiple findings files."
+    from lacuna_mcp_server.tools.project_context import _project_context
 
-    lines = ["# Trend Report", f"\n**Runs analyzed**: {len(_run_history)}", ""]
+    runs = _run_history
+    if not runs:
+        root = directory or _project_context.repo_root
+        runs = _history_from_index(root) if root else []
+    if not runs:
+        return (
+            "No run history yet. Run `lacuna scan` (each full scan is recorded in "
+            ".lacuna/index.json), or use load_run_history with findings files."
+        )
+
+    lines = ["# Trend Report", f"\n**Runs analyzed**: {len(runs)}", ""]
 
     # Finding count over time
-    counts = [len(run) for run in _run_history]
+    counts = [len(run) for run in runs]
     lines.append("## Finding Count Over Time")
     lines.append("")
     for i, count in enumerate(counts, 1):
@@ -272,8 +321,8 @@ def _get_trend_report() -> str:
             lines.append("Finding count unchanged across runs.")
 
     # Gap type distribution in latest run
-    if _run_history:
-        latest = _run_history[-1]
+    if runs:
+        latest = runs[-1]
         gap_types: dict[str, int] = {}
         for f in latest:
             gt = f.get("gap_type", "unknown")
@@ -286,10 +335,10 @@ def _get_trend_report() -> str:
                 lines.append(f"- **{gt}**: {count}")
 
     # Persistent findings (appear in all runs)
-    if len(_run_history) >= 2:
-        first_titles = {f.get("title", "").lower() for f in _run_history[0]}
+    if len(runs) >= 2:
+        first_titles = {f.get("title", "").lower() for f in runs[0]}
         persistent = first_titles
-        for run in _run_history[1:]:
+        for run in runs[1:]:
             run_titles = {f.get("title", "").lower() for f in run}
             persistent = persistent & run_titles
         if persistent:
@@ -348,11 +397,15 @@ def register_tools(mcp: FastMCP) -> None:
         return _load_run_history(file_paths)
 
     @mcp.tool()
-    async def get_trend_report(ctx: Context) -> str:
+    async def get_trend_report(ctx: Context, directory: str = "") -> str:
         """Generate a trend report across multiple audit runs.
 
         Shows finding count trajectory, velocity (improving/degrading/stable),
         gap type distribution, and persistent findings that appear in every run.
-        Requires load_run_history to be called first.
+        Reads the runs `lacuna scan` recorded in <directory>/.lacuna/index.json
+        (directory defaults to the project repo root, then the current
+        directory). History loaded with load_run_history takes precedence.
         """
-        return _get_trend_report()
+        from lacuna_mcp_server.tools.project_context import _project_context
+
+        return _get_trend_report(directory or _project_context.repo_root or ".")

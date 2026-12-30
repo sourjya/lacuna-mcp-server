@@ -44,9 +44,11 @@ lacuna init
 ┌  Lacuna initialized
 │
 ◇  Created .lacuna/ directory
+◇  Created .lacuna/runs/ directory
 ◇  Created .lacuna/findings.json
 ◇  Created .lacuna/baseline.json
 ◇  Created .lacuna/config.json
+◇  Created .lacuna/index.json
 ◇  Added .lacuna/ to .gitignore
 │
 ◇  Next: run `lacuna scan` to find testing gaps
@@ -54,7 +56,7 @@ lacuna init
 └  Done
 ```
 
-It creates `.lacuna/` with an empty `findings.json`, an empty `baseline.json` and a starter `config.json` (`tool_profile: core`), and appends `.lacuna/` to `.gitignore` (creating the file if needed). It asks no questions. Re-running it is safe: existing files are never overwritten, and each step already done is listed as `Skipped`. Then run `lacuna scan` (see [The `lacuna scan` CLI](scan-cli.md)).
+It creates `.lacuna/` with an empty `findings.json`, an empty `baseline.json` a starter `config.json` (`tool_profile: core`), an empty run index `index.json` and a `runs/` folder for scan history, and appends `.lacuna/` to `.gitignore` (creating the file if needed). It asks no questions. Re-running it is safe: existing files are never overwritten, and each step already done is listed as `Skipped`. Then run `lacuna scan` (see [The `lacuna scan` CLI](scan-cli.md)).
 
 ## Connect the MCP server
 
