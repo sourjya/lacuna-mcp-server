@@ -62,7 +62,7 @@ It creates `.lacuna/` with an empty `findings.json`, an empty `baseline.json` a 
 
 The examples use `uvx`, which installs the server from GitHub on first run. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first.
 
-The server has two tool profiles, picked with `LACUNA_PROFILE`: `core` (5 tools, default) and `full` (79 tools, the guided audit). See [MCP tools](mcp-tools.md) for what each does.
+The server has two tool profiles, picked with `LACUNA_PROFILE`: `core` (7 tools, default) and `full` (79 tools, the guided audit). See [MCP tools](mcp-tools.md) for what each does.
 
 <details open>
 <summary><b>Kiro CLI</b></summary>

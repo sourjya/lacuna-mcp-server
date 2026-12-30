@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| **Status** | Proposed. Decisions 1 and 2 accepted by Joe (2026-12-30). Decision 3 (the impact file design) **awaits Joe's OK** |
+| **Status** | Accepted. Decisions 1 and 2 accepted by Joe (2026-12-30); decision 3 (the impact file design) accepted by Joe (2026-12-30) |
 | **Date** | 2026-12-30 |
 | **Decision Makers** | Joe (owner) |
 | **Ticket** | LCN-10 (closes LCN-9 item 13 at step 4) |
@@ -70,7 +70,7 @@ per-finding tags.
   deleted. Findings from every store are scored (gap, CI, local gate), which
   closes LCN-9 item 13.
 
-### 3. Impact is drafted, then confirmed by guided questions (awaits Joe's OK)
+### 3. Impact is drafted, then confirmed by guided questions (accepted)
 
 `.lacuna/impact.json` tells Lacuna how much each area of the codebase
 matters. The scan reads it to set the **impact** side of the impact ×
@@ -91,8 +91,15 @@ wins. Full design: [r-qps-v2.md, Setting impact](../research/r-qps-v2.md#setting
 ## Schema
 
 `findings.json` `schema_version` goes from 1.0 to 2.0 (`scan.SCHEMA_VERSION`).
-2.0 replaces `rqps` with `pillars`. Step 4 will add the impact, likelihood,
-exposure and tier fields to the same version before anyone depends on it.
+2.0 replaces `rqps` with `pillars`. Step 4 added `impact`, `likelihood`,
+`exposure`, `tier`, `impact_assumed` and `rank_notes` to the same version.
+`.lacuna/impact.json` is a separate document with its own
+`schema_version: "1.0"`.
+
+**Built (steps 3-6):** `lacuna_mcp_server/impact/` (draft, store, guided,
+upkeep) and `lacuna_mcp_server/tools/ranking.py`. Not built yet: deleting the
+v1 weighted scorer and its five tools (they still run beside the new tiers),
+and the "everything is critical" tie-break question.
 
 Readers in Kiro Rails: the `test-quality-hint` hook reads the `--format hints`
 text, not the JSON, so it is unaffected. `/review-test-quality` reads

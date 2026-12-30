@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### R-QPS v2, steps 3-6 (LCN-10)
+
+- **`lacuna impact draft` (3)**: proposes an impact level (1-5) per area from imports, calls and class names and writes `.lacuna/impact.json` (own `schema_version: "1.0"`). Re-drafting keeps confirmed areas and is byte-identical on one commit; the longer path wins.
+- **New ranking (4)**: every finding from every store (gap, CI, local gate) gets `impact`, `likelihood`, `exposure` (impact x likelihood), `tier` (NOW, NEXT, LATER, CHECK), `impact_assumed` and `rank_notes`. Likelihood uses commit and branch-count bands measured from the HEAD commit date, +1 for changed-untested lines. Hints and the core `summary` order by tier. Closes LCN-9 item 13. The v1 weighted scorer still exists; its removal is separate.
+- **`lacuna impact init` (5)**: up to six area questions ("If this broke on a Friday night...") and two open ones, in the terminal or through the new core tools `impact_questions` and `record_impact_answer`. Agents are refused as answerers, "Not sure" keeps the draft, lowering a drafted level-5 area needs a reason.
+- **Upkeep (6)**: with an impact file, `lacuna scan` prints new areas drafted at 4-5 and impact paths that match no file on stderr.
+- **ADR-001** is Accepted (decision 3 approved by the owner).
+
 ### R-QPS v2, steps 7-8 (LCN-10)
 
 - **Suite lines (7)**: `lacuna scan` prints one `quadrant:` line (which kinds of testing exist: Q1 unit/integration, Q2 end-to-end, Q4 performance and fuzz/property; Q3 cannot be seen) and one `pyramid:` line (test files per level, `top-heavy` flag) on stderr.
