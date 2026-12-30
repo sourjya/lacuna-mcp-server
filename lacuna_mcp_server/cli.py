@@ -2,9 +2,10 @@
 
 The MCP server stays at `lacuna-mcp-server`; this second console script is
 the model-free scan used by CI gates and hooks. It parses arguments only
-and delegates to scan.py, so the contract is testable without a process.
+and delegates to scan.py and init.py, so both are testable without a process.
 
 Usage:
+    lacuna init [DIR]
     lacuna scan [DIR] [--changed REF] [--file PATH]
                 [--format hints|json] [--max-hints N]
                 [--baseline FILE] [--update-baseline]
@@ -19,13 +20,17 @@ import argparse
 import sys
 from collections.abc import Sequence
 
+from lacuna_mcp_server.init import run_init
 from lacuna_mcp_server.scan import DEFAULT_MAX_HINTS, run_scan
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser for `lacuna` and its `scan` command."""
+    """Build the argument parser for `lacuna` and its `init` and `scan` commands."""
     parser = argparse.ArgumentParser(prog="lacuna", description="Model-free test-gap scan.")
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    init = subparsers.add_parser("init", help="Set up .lacuna/ and .gitignore in a project.")
+    init.add_argument("directory", nargs="?", default=".", help="Project root (default: .).")
 
     scan = subparsers.add_parser("scan", help="Scan a repo and write .lacuna/findings.json.")
     scan.add_argument("directory", nargs="?", default=".", help="Repo root to scan (default: .).")
@@ -65,6 +70,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as exc:
         # argparse already printed the usage error; its code is 2.
         return int(exc.code or 0)
+
+    if args.command == "init":
+        try:
+            return run_init(args.directory)
+        except Exception as exc:  # noqa: BLE001 - CLI boundary: any error is a tool error.
+            print(f"lacuna init error: {exc}", file=sys.stderr)
+            return 2
 
     if args.command != "scan":
         parser.print_usage(sys.stderr)

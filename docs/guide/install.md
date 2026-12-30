@@ -31,6 +31,31 @@ The package is not on PyPI yet; once it is, `pip install lacuna-mcp-server` will
 
 For development, clone and run `uv sync` (see [Development](#development)).
 
+## Set up a project
+
+Run `lacuna init` once in the project root:
+
+```bash
+cd your-project
+lacuna init
+```
+
+```
+┌  Lacuna initialized
+│
+◇  Created .lacuna/ directory
+◇  Created .lacuna/findings.json
+◇  Created .lacuna/baseline.json
+◇  Created .lacuna/config.json
+◇  Added .lacuna/ to .gitignore
+│
+◇  Next: run `lacuna scan` to find testing gaps
+│
+└  Done
+```
+
+It creates `.lacuna/` with an empty `findings.json`, an empty `baseline.json` and a starter `config.json` (`tool_profile: core`), and appends `.lacuna/` to `.gitignore` (creating the file if needed). It asks no questions. Re-running it is safe: existing files are never overwritten, and each step already done is listed as `Skipped`. Then run `lacuna scan` (see [The `lacuna scan` CLI](scan-cli.md)).
+
 ## Connect the MCP server
 
 The examples use `uvx`, which installs the server from GitHub on first run. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) first.
@@ -104,6 +129,7 @@ uv run lacuna-mcp-server
 See [docs/architecture/architecture.md](../architecture/architecture.md) for system overview, data flow, state management and the R-QPS methodology.
 
 - `cli.py` / `scan.py`: the `lacuna scan` CLI and contract v1.0 (findings file, hints, baseline, exit codes)
+- `init.py`: `lacuna init`, the idempotent project bootstrap
 - `core_tools.py`: the 5-tool `core` profile
 - `server.py`: MCP server; picks the profile from `LACUNA_PROFILE`
 - `tools/`: tool modules following the `register_tools(mcp)` pattern, including `local_gate_auditor.py`

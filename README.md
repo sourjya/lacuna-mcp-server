@@ -33,6 +33,7 @@ This installs the `lacuna` and `lacuna-mcp-server` commands. See [Install](docs/
 ## Quick start
 
 ```bash
+lacuna init    # creates .lacuna/ and adds it to .gitignore; safe to re-run
 lacuna scan
 ```
 

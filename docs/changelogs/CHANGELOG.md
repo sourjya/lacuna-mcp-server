@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New Features
+
+- **`lacuna init`**: one-command project setup. Creates `.lacuna/` with empty `findings.json` and `baseline.json` and a starter `config.json` (`tool_profile: core`), and appends `.lacuna/` to `.gitignore`. No prompts; idempotent (never overwrites, lists skipped steps). Documented in the README quick start and `docs/guide/install.md`.
+
 ### Security
 
 - `apply_test_skeleton` no longer overwrites files: it creates the test file with exclusive mode and returns an error if it exists (user tests and same-stem sources are safe).
