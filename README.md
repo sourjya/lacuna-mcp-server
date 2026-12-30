@@ -78,6 +78,7 @@ Lacuna works standalone. When paired with [Kiro Rails](https://github.com/sourjy
 | [Install](docs/guide/install.md) | pip and uv install, MCP setup for each client, development setup and code layout. |
 | [The `lacuna scan` CLI](docs/guide/scan-cli.md) | Flags, scan modes, exit codes and hints. The v1.0 `findings.json` contract, baseline ratchet, run history and the `lacuna report` HTML trend report. |
 | [Detection rules](docs/guide/rules.md) | Gap types, LG-01 to LG-06 and which block, R-QPS tags and priority tiers. |
+| [Pillars](docs/guide/pillars.md) | Each check grouped by the R-QPS pillar (and Trust) it serves: what it asks, how it helps, and what is planned. Generated from the rule registry. |
 | [Methodology](docs/guide/methodology.md) | Why the six gap types, the local gate rules and R-QPS exist, with examples, and how the priority score is built. |
 | [MCP server tools](docs/guide/mcp-tools.md) | Tool profiles, the 8-phase audit, review/suggest/apply modes and all 79 tools. |
 | [Lacuna and Kiro Rails](docs/guide/kiro-rails-integration.md) | How the two tools reinforce each other, with a rule-by-rule map. |

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from lacuna_mcp_server.core_tools import _DETECTOR_RULES
+from lacuna_mcp_server.core_tools import _REGISTRY
 from lacuna_mcp_server.tools.local_gate_auditor import LOCAL_GATE_RULES
 from lacuna_mcp_server.tools.scoring_engine import (
     TIER_NEXT_THRESHOLD,
@@ -82,7 +82,9 @@ def test_rules_page_lists_every_rule_in_code() -> None:
     semgrep_ids = []
     for rule_file in (ROOT / "lacuna_mcp_server" / "rules").glob("*.yml"):
         semgrep_ids += re.findall(r"^\s*- id:\s*(\S+)", rule_file.read_text(), re.M)
-    expected = [*LOCAL_GATE_RULES, *_DETECTOR_RULES, *semgrep_ids]
+    # Every live (non-planned) registry rule; planned checks are on pillars.md.
+    live = [rule_id for rule_id, rule in _REGISTRY.items() if rule["status"] != "planned"]
+    expected = [*LOCAL_GATE_RULES, *live, *semgrep_ids]
     missing = [rule_id for rule_id in expected if f"`{rule_id}`" not in text and rule_id not in text]
     assert missing == [], f"rules.md is missing rules: {missing}"
 

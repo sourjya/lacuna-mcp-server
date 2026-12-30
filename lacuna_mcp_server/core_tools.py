@@ -19,6 +19,7 @@ See also: lacuna_mcp_server/tools/local_gate_auditor.py for LG rules
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -30,66 +31,13 @@ from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 # Rule explanations
 # ──────────────────────────────────────────────
 
-# Detector rules that are not in the local-gate metadata. Keeping the
-# explanation next to the profile means `explain_rule` works without a
-# findings store being populated.
-_DETECTOR_RULES: dict[str, tuple[str, str]] = {
-    "lacuna-unmapped-source": (
-        "No test maps to this source file by name or coverage.",
-        "Create a test file that imports and exercises the source file.",
-    ),
-    "lacuna-low-coverage": (
-        "Line coverage is below the 50% floor.",
-        "Add tests that execute the file's main branches.",
-    ),
-    "lacuna-weak-branches": (
-        "Line coverage is high but branch coverage is below 50%.",
-        "Add tests for the untaken branches.",
-    ),
-    "lacuna-incidental-coverage": (
-        "Only unrelated tests execute this file; no test targets it.",
-        "Add a test file that imports and asserts on it.",
-    ),
-    "lacuna-mutation-candidate": (
-        "Business-critical code has coverage but possibly shallow assertions.",
-        "Run mutmut or Stryker and strengthen assertions that let mutants survive.",
-    ),
-    "lacuna-flaky-test": (
-        "The test name or path suggests timing or shared-state dependence.",
-        "Replace sleeps with polling and isolate shared state in function-scoped fixtures.",
-    ),
-    "lacuna-no-benchmark": (
-        "A performance-sensitive path has no benchmark test.",
-        "Add a benchmark or timing-budget test.",
-    ),
-    "lacuna-no-fuzz-test": (
-        "A parser or input handler has no fuzz or property-based test.",
-        "Add a Hypothesis test that feeds malformed input.",
-    ),
-    "lacuna-isolation-check": (
-        "A large or end-to-end test may share data or environment state.",
-        "Use function-scoped fixtures and roll back state after each test.",
-    ),
-    "lacuna-ci-matrix": (
-        "Only one runtime version is tested.",
-        "Add strategy.matrix with every supported runtime version.",
-    ),
-    "lacuna-ci-artifacts": (
-        "Failed test output is lost when the runner is recycled.",
-        "Upload test reports and logs with actions/upload-artifact.",
-    ),
-    "lacuna-ci-fail-fast": (
-        "A failing matrix leg keeps the other legs running.",
-        "Set strategy.fail-fast: true on the test job.",
-    ),
-    "lacuna-ci-coverage": (
-        "Coverage is never measured, so untested code can merge unnoticed.",
-        "Run coverage in CI and upload the report.",
-    ),
-    "lacuna-ci-lint": (
-        "The CI linter reported a configuration problem.",
-        "Apply the linter's suggested change to the CI file.",
-    ),
+# Rule text for detector rules lives once, in rules/registry.json (LCN-11).
+# The registry also feeds docs/guide/pillars.md and the Kiro Rails rule map,
+# so a rule's why/fix cannot drift between the tool and the docs. Reading it
+# at import time keeps `explain_rule` working without a findings store.
+_REGISTRY: dict[str, dict] = {
+    rule["id"]: rule
+    for rule in json.loads((Path(__file__).parent / "rules" / "registry.json").read_text(encoding="utf-8"))["rules"]
 }
 
 
@@ -114,17 +62,21 @@ def _explain_rule(rule_id: str) -> str:
         rule_id: A rule such as LG-01 or lacuna-no-assertion.
 
     Returns:
-        Three lines (rule, why, fix), the Semgrep rule text, or an error.
+        Three lines (rule, why, fix), the Semgrep rule text, a "planned"
+        note for a registered check not built yet, or an error.
     """
     if rule_id in LOCAL_GATE_RULES:
         rule = LOCAL_GATE_RULES[rule_id]
         return f"{rule_id}\nwhy: {rule['why']}\nfix: {rule['fix']}"
-    if rule_id in _DETECTOR_RULES:
-        why, fix = _DETECTOR_RULES[rule_id]
-        return f"{rule_id}\nwhy: {why}\nfix: {fix}"
+    rule = _REGISTRY.get(rule_id, {})
+    if rule.get("why") and rule.get("fix"):
+        return f"{rule_id}\nwhy: {rule['why']}\nfix: {rule['fix']}"
     semgrep_text = _semgrep_rule_text(rule_id)
     if semgrep_text:
         return semgrep_text
+    if rule.get("status") == "planned":
+        # A registered but unbuilt check: say so rather than "unknown rule".
+        return f"{rule_id}\nplanned, not built yet: {rule['asks']}"
     return f"Error: unknown rule '{rule_id}'."
 
 

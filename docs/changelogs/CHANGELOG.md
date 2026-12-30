@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Rule registry as single source (LCN-11)
+
+- **Registry**: `lacuna_mcp_server/rules/registry.json` lists every rule (live and planned) with its R-QPS/Trust pillars, state, question and how it helps. LG-01/LG-02 are non-blocking there, matching v1.0.1.
+- **`explain_rule`** reads detector why/fix text from the registry; the `_DETECTOR_RULES` copy in `core_tools.py` is gone. A planned check now answers "planned, not built yet" instead of "unknown rule".
+- **Generated pages**: `scripts/render_pillars.py` writes `docs/guide/pillars.md` and the Kiro Rails rule map in `docs/guide/kiro-rails-integration.md` (from each LG rule's `prevented_by`). `--check` fails when either is stale; `tests/unit/test_rule_registry.py` runs it and checks registry against code.
+- **Links**: the pillars page is linked from the README docs table and the guide index.
+
 ### Docs: rule registry and corrections (LCN-11, LCN-12)
 
 - **Rule registry**: `docs/guide/rules.md` now lists every rule ID in the code (4 coverage, 5 deep-check, 5 hosted CI, LG-01 to LG-06, 12 Semgrep) with gap type, risk, fix, files checked and blocking. States that no rule blocks in v1.0.1 and that only the Risk part of R-QPS is filled in today.
