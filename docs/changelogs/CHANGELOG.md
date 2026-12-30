@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### R-QPS v2, steps 7-8 (LCN-10)
+
+- **Suite lines (7)**: `lacuna scan` prints one `quadrant:` line (which kinds of testing exist: Q1 unit/integration, Q2 end-to-end, Q4 performance and fuzz/property; Q3 cannot be seen) and one `pyramid:` line (test files per level, `top-heavy` flag) on stderr.
+- **`lacuna-changed-untested` (8)**: with `--changed REF`, changed lines the coverage report shows no test ran become a finding at the first such line. Coverage readers now keep missed line numbers (Cobertura, LCOV `DA:`, coverage.py `missing_lines`). Registry rule renamed from `changed-untested` to the `lacuna-` prefix.
+- **`pseudo-tested`** is not built yet.
+
 ### R-QPS v2, steps 1-2 (LCN-10)
 
 - **ADR-001** records the v2 model: Trust as a fifth pillar, impact x likelihood ranking with no compatibility mode (both accepted), and drafted impact with guided questions (awaits the owner's OK).

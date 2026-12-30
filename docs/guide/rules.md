@@ -34,6 +34,7 @@ Redundant and Slow are **planned**: no `lacuna scan` rule produces them yet (see
 | `lacuna-unmapped-source` | missing | No test maps to a source file by name or coverage (skips tests/docs/examples, `conftest.py`, files with no executable code) | 2 | No | Add a test file that imports and exercises it | Source files + coverage report |
 | `lacuna-low-coverage` | weak | Line coverage below the 50% floor | 3 | No | Add tests for the main branches | Coverage report (`coverage.xml`, lcov) |
 | `lacuna-weak-branches` | weak | High line coverage, branch coverage below 50% | 3 | No | Test the untaken branches | Coverage report |
+| `lacuna-changed-untested` | missing | With `--changed REF`: lines changed since REF that the coverage report shows no test ran | 3 | No | Test the changed lines, then regenerate coverage | `git diff -U0 REF` + coverage report |
 | `lacuna-incidental-coverage` | weak | Only unrelated tests run the file; none targets it | 2 | No | Add a test that imports and asserts on it | Coverage contexts |
 
 ### Deep checks

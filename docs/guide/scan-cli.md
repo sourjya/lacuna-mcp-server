@@ -44,6 +44,25 @@ coverage: no coverage report found (looked for coverage.xml, ...)
 
 With coverage, a file with any executed line no longer gets `lacuna-unmapped-source`, and `lacuna-low-coverage` and `lacuna-weak-branches` run. A report made without branch measurement (`branches-valid="0"`) gives no branch findings.
 
+## Suite lines (Quadrant and Pyramid)
+
+R-QPS v2 ([ADR-001](../decisions/ADR-001-r-qps-v2.md)) reports Quadrant and Pyramid once per repo, on stderr after the coverage line, instead of as per-finding tags:
+
+```
+quadrant: unit or integration (Q1): 55; end-to-end (Q2): none; performance (Q4): none; fuzz or property (Q4): none; Q3 (exploratory, usability) cannot be seen in a repo
+pyramid: 55 test files: unit 53 (96%), integration 2 (3%); counts files, not run time
+```
+
+The pyramid line adds `top-heavy` when there are more end-to-end than unit test files. Both lines count test files from the inventory; there is no timing data in a static scan.
+
+## Changed lines with no test
+
+With `--changed REF` and a coverage report, the scan joins `git diff -U0 REF` to the report's per-line data and adds `lacuna-changed-untested` for each changed file whose changed lines no test ran, at the first such line. A new, untracked file counts as wholly changed. A file the report does not list gives no finding (no data is not proof). Regenerate the report from the same working tree, or the line numbers will not match.
+
+```
+lacuna-changed-untested missing lacuna_mcp_server/tools/changed_untested.py:67 [8c91233f9bfd]
+```
+
 ## Test-code checks
 
 The scan also reads Python test files with `ast` and reports a test with no assertion (`lacuna-no-assertion`), a fixed `sleep(N)` (`lacuna-hardcoded-sleep`) or a call to a literal http(s) URL with `requests`, `httpx` or `urlopen` (`lacuna-real-http-requests`), each at its exact line. These are the hints the Kiro Rails save hook shows.

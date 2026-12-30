@@ -93,8 +93,8 @@ Each step works without the next.
 4. The new ranking, every store scored. Needs step 3 for impact.
 5. `lacuna impact init` and its two MCP tools. Needs decision 3.
 6. Upkeep: report new high-impact areas and stale paths.
-7. Suite-level Quadrant and Pyramid lines.
-8. New checks: `changed-untested`, then `pseudo-tested`.
+7. Suite-level Quadrant and Pyramid lines (stderr, after the coverage line).
+8. New checks: `changed-untested` (built as rule `lacuna-changed-untested`, the prefix every code rule uses), then `pseudo-tested`.
 
 ## Consequences
 

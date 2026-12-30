@@ -27,3 +27,7 @@ class FileCoverage:
     lines_total: int = 0
     branches_covered: int = 0
     branches_total: int = 0
+    # Line numbers the report lists as executable but never run, sorted.
+    # Read by the changed-untested check (ADR-001 step 8) to join git diff to
+    # coverage. Empty when the report gives no per-line data.
+    missed_lines: tuple[int, ...] = ()

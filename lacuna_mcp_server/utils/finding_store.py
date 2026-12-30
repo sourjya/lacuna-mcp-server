@@ -23,11 +23,12 @@ from lacuna_mcp_server.models.finding_models import (
 from lacuna_mcp_server.utils.fingerprint import compute_fingerprint
 from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
 
-# R-QPS v2 pillars per rule ID (ADR-001). The rule registry is the one source
-# of rule data, so a finding's pillars cannot drift from the docs. Read once at
-# import; an unknown rule ID (manual add_finding) gets an empty list.
-_RULE_PILLARS: dict[str, list[str]] = {
-    rule["id"]: list(rule.get("pillars", []))
+# Rules by ID, from the rule registry (the one source of rule data, ADR-001).
+# Gives each finding its R-QPS v2 pillars, so they cannot drift from the docs,
+# and gives v2 checks their why/fix text. Read once at import; an unknown rule
+# ID (manual add_finding) gets no pillars.
+_RULES: dict[str, dict] = {
+    rule["id"]: rule
     for rule in json.loads(
         (Path(__file__).resolve().parent.parent / "rules" / "registry.json").read_text(encoding="utf-8")
     )["rules"]
@@ -124,7 +125,7 @@ class FindingStore:
             confidence=Confidence(confidence),
             recommended_action=recommended_action,
             evidence=Evidence(files=files),
-            pillars=list(_RULE_PILLARS.get(rule_id, [])),
+            pillars=list(_RULES.get(rule_id, {}).get("pillars", [])),
             rule_id=rule_id,
             why=why_text,
             fix=fix_text,

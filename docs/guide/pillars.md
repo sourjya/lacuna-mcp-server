@@ -8,7 +8,7 @@ Every check exists to answer a question. This page groups the checks by the pill
 
 | Pillar | The question it asks | In `lacuna scan` | MCP only | Planned |
 |---|---|:---:|:---:|:---:|
-| **Risk** | If this code broke, how bad would it be, and how likely is it? | 4 | 4 | 2 |
+| **Risk** | If this code broke, how bad would it be, and how likely is it? | 5 | 4 | 1 |
 | **Quadrant** | Which kinds of testing are we not doing? | 1 | 2 | 1 |
 | **Pyramid** | Is the mix of narrow and broad tests affordable? | 1 | 0 | 4 |
 | **Size** | Is each test as isolated as it should be? | 3 | 10 | 1 |
@@ -32,6 +32,7 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | Line coverage under 50%<br>`lacuna-low-coverage` | weak | Does the suite run most of this file? | Shows code that can break without any test executing it. |
 | High line, low branch coverage<br>`lacuna-weak-branches` | weak | Are the error paths exercised? | Finds happy-path suites, where failures live in the branches nobody took. |
 | Python test with no assertion<br>`lacuna-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
+| Changed lines no test executes<br>`lacuna-changed-untested` | missing | Did we test what we just changed? | Targets new code, where untested changes are most likely to hold faults. |
 
 ### Risk: Runs only through the MCP server's `full` profile
 
@@ -46,7 +47,6 @@ A check can serve two pillars, so columns can add up to more than the number of 
 
 | Check | Gap | It asks | How it helps |
 |---|---|---|---|
-| Changed lines no test executes<br>`changed-untested` | missing | Did we test what we just changed? | Targets new code, where untested changes are most likely to hold faults. |
 | Covered function whose body can be deleted<br>`pseudo-tested` | weak | If this function did nothing, would a test fail? | Proves weak assertions instead of guessing. A cheap first step before full mutation testing. |
 
 ## Quadrant

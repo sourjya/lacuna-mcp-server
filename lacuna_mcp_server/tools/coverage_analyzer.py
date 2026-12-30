@@ -115,6 +115,7 @@ def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
         if no_branch_data:
             branch_rate = -1.0
         lines_covered = sum(1 for ln in lines if int(ln.get("hits", "0")) > 0)
+        missed = sorted({int(ln.get("number", "0")) for ln in lines if int(ln.get("hits", "0")) == 0})
 
         results.append(FileCoverage(
             file_path=filename,
@@ -122,6 +123,7 @@ def _parse_cobertura_xml(content: str) -> list[FileCoverage]:
             branch_rate=branch_rate,
             lines_covered=lines_covered,
             lines_total=lines_total,
+            missed_lines=tuple(missed),
         ))
 
     return results
@@ -148,6 +150,7 @@ def _parse_lcov(content: str) -> list[FileCoverage]:
     current_file: str | None = None
     lines_total = 0
     lines_covered = 0
+    missed: set[int] = set()
 
     for line in content.splitlines():
         line = line.strip()
@@ -155,6 +158,12 @@ def _parse_lcov(content: str) -> list[FileCoverage]:
             current_file = line[3:]
             lines_total = 0
             lines_covered = 0
+            missed = set()
+        elif line.startswith("DA:"):
+            # DA:<line>,<hits>[,<checksum>] - a zero hit count is a missed line.
+            parts = line[3:].split(",")
+            if len(parts) >= 2 and parts[0].isdigit() and parts[1] == "0":
+                missed.add(int(parts[0]))
         elif line.startswith("LF:"):
             lines_total = int(line[3:])
         elif line.startswith("LH:"):
@@ -169,6 +178,7 @@ def _parse_lcov(content: str) -> list[FileCoverage]:
                 branch_rate=-1.0,
                 lines_covered=lines_covered,
                 lines_total=lines_total,
+                missed_lines=tuple(sorted(missed)),
             ))
             current_file = None
 
@@ -305,6 +315,7 @@ def _parse_coverage_py_json(content: str) -> list[FileCoverage]:
             branch_rate=summary.get("covered_branches", 0) / branches if branches else -1.0,
             lines_covered=covered,
             lines_total=statements,
+            missed_lines=tuple(sorted(entry.get("missing_lines", []))),
         ))
     return rows
 

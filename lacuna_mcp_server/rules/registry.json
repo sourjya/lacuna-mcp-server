@@ -472,16 +472,18 @@
    "fix": "Apply the linter's suggested change to the CI file."
   },
   {
-   "id": "changed-untested",
+   "id": "lacuna-changed-untested",
    "name": "Changed lines no test executes",
    "gap_type": "missing",
    "pillars": [
     "R"
    ],
-   "status": "planned",
+   "status": "scan",
    "blocking": false,
    "asks": "Did we test what we just changed?",
-   "mitigates": "Targets new code, where untested changes are most likely to hold faults."
+   "mitigates": "Targets new code, where untested changes are most likely to hold faults.",
+   "why": "Lines changed since the --changed ref ran in no test, per the coverage report.",
+   "fix": "Add or extend a test that executes the changed lines, then regenerate the coverage report."
   },
   {
    "id": "pseudo-tested",

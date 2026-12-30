@@ -578,6 +578,18 @@ def run_scan(
 
     for status in _coverage_status:
         print(status, file=sys.stderr)
+    # R-QPS v2 (ADR-001 step 7): Quadrant and Pyramid once per repo.
+    from lacuna_mcp_server.tools.suite_report import _suite_lines
+    from lacuna_mcp_server.tools.test_inventory import _inventory_summary
+
+    for line in _suite_lines(_inventory_summary):
+        print(line, file=sys.stderr)
+    # changed-untested (ADR-001 step 8) needs the ref, so it runs here and not
+    # in the audit pipeline. Its findings join the gap store before collection.
+    if changed:
+        from lacuna_mcp_server.tools.changed_untested import _check_changed_untested
+
+        _check_changed_untested(root, changed, _changed_paths(root, changed))
     # The audit always runs on the whole repo. Keep the unscoped set: the
     # stale-baseline check must compare against every finding, or a scoped
     # run reports out-of-scope baseline entries as stale and fails.
