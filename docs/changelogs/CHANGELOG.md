@@ -4,6 +4,7 @@
 
 ### New Features
 
+- **`lacuna report`**: writes a standalone HTML trend report (default `.lacuna/reports/trend.html`, `--output PATH` to change) from `.lacuna/index.json` and the run files: summary header, inline SVG chart of blocking (red) and advisory (blue) findings per run, run table with ▲/▼ deltas and duration, and findings new or fixed since the first run. No scripts or external assets; follows `prefers-color-scheme`; fits mobile. Empty index gives a "no data" page; a missing or malformed index exits 2.
 - **Run history and index**: every full `lacuna scan` saves `.lacuna/runs/YYYY-MM-DD-HHMMSS.json` (named for the scan start time) and appends a row (timestamp, file, total, blocking, advisory, duration_ms) to `.lacuna/index.json`. `--changed` and `--file` scans record nothing. A corrupt index is replaced, never fatal. `get_trend_report` now reads the index, so it needs no file paths (`load_run_history` still wins when used). `lacuna init` also creates `runs/` and an empty index.
 - **`lacuna init`**: one-command project setup. Creates `.lacuna/` with empty `findings.json` and `baseline.json` and a starter `config.json` (`tool_profile: core`), and appends `.lacuna/` to `.gitignore`. No prompts; idempotent (never overwrites, lists skipped steps). Documented in the README quick start and `docs/guide/install.md`.
 

@@ -157,6 +157,21 @@ Every **full** `lacuna scan` (no `--changed`, no `--file`) keeps a record:
 
 The MCP tool `get_trend_report` reads this index, so it needs no file paths: it shows the finding count per run, the velocity (improving, degrading or stable), the gap types in the latest run and findings present in every run. History loaded by hand with `load_run_history` still takes precedence.
 
-### Planned: HTML trend report
+### HTML trend report: `lacuna report`
 
-Not built yet, and no date is promised: a `trend.html` report generated from the index.
+```
+lacuna report [DIR] [--output PATH]
+```
+
+Builds one standalone HTML file from `index.json` and the run files, by default `.lacuna/reports/trend.html` (the folder is created if needed). Open it in any browser; it has no scripts and loads nothing external, so it also works as a CI artifact.
+
+It shows:
+
+- **Summary**: number of runs, date range, latest finding count (blocking and advisory) and the trend (Improving, Worsening or Stable, comparing the first and latest run).
+- **Findings over time**: an inline SVG line chart, red for blocking and blue for advisory, with labelled axes.
+- **Runs**: one row per run with date, total, blocking, advisory, the change in total from the previous run (▲ up, ▼ down) and scan duration.
+- **New and fixed since the first run** (two or more runs): findings matched by fingerprint.
+
+The page follows the system light or dark theme and fits a phone screen. With an empty index it shows a "no scan runs yet" page instead of a chart.
+
+Exit codes: `0` report written; `2` when `index.json` is missing or malformed (unlike `lacuna scan`, the report never guesses from bad data), or the directory does not exist.

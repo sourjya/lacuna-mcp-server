@@ -2,10 +2,12 @@
 
 The MCP server stays at `lacuna-mcp-server`; this second console script is
 the model-free scan used by CI gates and hooks. It parses arguments only
-and delegates to scan.py and init.py, so both are testable without a process.
+and delegates to scan.py, init.py and report.py, so each is testable
+without a process.
 
 Usage:
     lacuna init [DIR]
+    lacuna report [DIR] [--output PATH]
     lacuna scan [DIR] [--changed REF] [--file PATH]
                 [--format hints|json] [--max-hints N]
                 [--baseline FILE] [--update-baseline]
@@ -21,11 +23,12 @@ import sys
 from collections.abc import Sequence
 
 from lacuna_mcp_server.init import run_init
+from lacuna_mcp_server.report import run_report
 from lacuna_mcp_server.scan import DEFAULT_MAX_HINTS, run_scan
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser for `lacuna` and its `init` and `scan` commands."""
+    """Build the argument parser for `lacuna` and its `init`, `scan` and `report` commands."""
     parser = argparse.ArgumentParser(prog="lacuna", description="Model-free test-gap scan.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -49,6 +52,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--update-baseline",
         action="store_true",
         help="Remove baseline fingerprints that no longer appear. Never adds one.",
+    )
+
+    report = subparsers.add_parser("report", help="Write an HTML trend report from scan history.")
+    report.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
+    report.add_argument(
+        "--output", metavar="PATH", help="Report file (default .lacuna/reports/trend.html)."
     )
     return parser
 
@@ -76,6 +85,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_init(args.directory)
         except Exception as exc:  # noqa: BLE001 - CLI boundary: any error is a tool error.
             print(f"lacuna init error: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "report":
+        try:
+            return run_report(args.directory, args.output)
+        except Exception as exc:  # noqa: BLE001 - CLI boundary: any error is a tool error.
+            print(f"lacuna report error: {exc}", file=sys.stderr)
             return 2
 
     if args.command != "scan":
