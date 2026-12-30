@@ -458,20 +458,6 @@
    "fix": "Add strategy.matrix with every supported runtime version."
   },
   {
-   "id": "lacuna-ci-fail-fast",
-   "name": "No explicit fail-fast",
-   "gap_type": "misconfigured",
-   "pillars": [
-    "T"
-   ],
-   "status": "scan",
-   "blocking": false,
-   "asks": "Is the matrix policy a choice?",
-   "mitigates": "Proposed for removal: GitHub already defaults fail-fast to true.",
-   "why": "A failing matrix leg keeps the other legs running.",
-   "fix": "Set strategy.fail-fast: true on the test job."
-  },
-  {
    "id": "lacuna-ci-lint",
    "name": "CI linter reported a problem",
    "gap_type": "misconfigured",

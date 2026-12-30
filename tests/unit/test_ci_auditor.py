@@ -142,3 +142,38 @@ class TestCiListingBehaviour:
         _add_ci_finding("No artifacts", "logs lost")
         _add_ci_finding("No coverage", "never measured")
         assert "**Total findings**: 3" in _get_ci_summary()
+
+
+# ──────────────────────────────────────────────
+# LCN-9 item 14: only workflows that run tests get test checks
+# ──────────────────────────────────────────────
+
+
+class TestCiChecksOnlyTestWorkflows:
+    """Release and lint workflows are not told to add a test matrix."""
+
+    def _rules(self, tmp_path: Path, workflows: dict[str, str]) -> set[tuple[str, str]]:
+        ci = tmp_path / ".github" / "workflows"
+        ci.mkdir(parents=True)
+        for name, text in workflows.items():
+            (ci / name).write_text(text)
+        _audit_ci_config(str(tmp_path))
+        return {(f.rule_id, f.evidence.files[0]) for f in _ci_findings.values()}
+
+    def test_release_and_lint_workflows_are_skipped(self, tmp_path: Path) -> None:
+        release = "on: [push]\njobs:\n  publish:\n    steps:\n      - run: python -m build && twine upload dist/*\n"
+        lint = "on: [push]\njobs:\n  lint:\n    steps:\n      - run: ruff check .\n"
+        assert self._rules(tmp_path, {"release.yml": release, "lint.yml": lint}) == set()
+
+    def test_test_workflow_is_still_checked(self, tmp_path: Path) -> None:
+        rules = self._rules(tmp_path, {"ci.yml": GH_ACTIONS_YAML})
+        assert ("lacuna-ci-matrix", ".github/workflows/ci.yml") in rules
+
+    def test_words_in_comments_do_not_make_a_test_workflow(self, tmp_path: Path) -> None:
+        text = "# we should run pytest here one day\non: [push]\njobs:\n  b:\n    steps:\n      - run: make build\n"
+        assert self._rules(tmp_path, {"build.yml": text}) == set()
+
+    def test_fail_fast_rule_is_gone(self, tmp_path: Path) -> None:
+        """GitHub defaults strategy.fail-fast to true, so its absence is not a gap."""
+        rules = self._rules(tmp_path, {"ci.yml": GH_ACTIONS_YAML})
+        assert not any(rule_id == "lacuna-ci-fail-fast" for rule_id, _ in rules)

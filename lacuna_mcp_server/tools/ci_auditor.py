@@ -2,8 +2,8 @@
 
 This module analyzes CI configuration files (GitHub Actions, GitLab CI,
 Jenkinsfile) for testing anti-patterns: missing matrix strategy, no artifact
-upload, no fail-fast, and missing coverage steps. It reads CI YAML files and
-performs keyword-based checks against a predefined checklist.
+upload and missing coverage steps, only in CI files that run tests. It reads
+CI YAML files and performs keyword-based checks against a predefined checklist.
 
 Architecture role: Phase 7 in the audit pipeline. Runs after gap detection
 (Phase 5) and deep checks (Phase 6) because CI issues are orthogonal to
@@ -33,6 +33,7 @@ See also: models/finding_models.py for Finding, GapType, Confidence enums
 from __future__ import annotations
 
 import json as _json
+import re
 import shutil
 import subprocess
 import time
@@ -111,7 +112,9 @@ def _add_ci_finding(
 # Each tuple: (keyword, title_if_missing, summary_if_missing, risk_score,
 #              rule_id, why, fix).
 # These are checked via substring match on lowercased file content.
-# Risk scores: 1=low (fail-fast is nice-to-have), 3=high (no coverage is a real gap).
+# Risk scores: 2=medium (matrix, artifacts), 3=high (no coverage is a real gap).
+# There is no fail-fast check: GitHub already defaults strategy.fail-fast to
+# true, so its absence is not a gap (LCN-9 item 14).
 _CHECKS: list[tuple[str, str, str, int, str, str, str]] = [
     (
         "matrix",
@@ -132,15 +135,6 @@ _CHECKS: list[tuple[str, str, str, int, str, str, str]] = [
         "Add an actions/upload-artifact step for test reports and logs.",
     ),
     (
-        "fail-fast",
-        "No fail-fast config",
-        "CI matrix lacks explicit fail-fast configuration",
-        1,
-        "lacuna-ci-fail-fast",
-        "A failing matrix leg keeps running the others and wastes CI time.",
-        "Set strategy.fail-fast: true on the test job.",
-    ),
-    (
         "coverage",
         "No coverage step",
         "CI does not generate or upload coverage reports",
@@ -150,6 +144,34 @@ _CHECKS: list[tuple[str, str, str, int, str, str, str]] = [
         "Add a coverage run (for example pytest --cov) and upload the report.",
     ),
 ]
+
+
+# Commands that run a test suite. A CI file with none of them (release,
+# lint, docs, deploy) gets no test checks, so it is not told to add a test
+# matrix or coverage (LCN-9 item 14). Matched on words, outside comments.
+_TEST_COMMAND = re.compile(
+    r"\b(pytest|tox|nox|jest|vitest|mocha|phpunit|rspec|ctest|"
+    r"(go|cargo|dotnet|mvn|gradle|gradlew|swift|mix|deno|bun)\s+test|"
+    r"(npm|yarn|pnpm)\s+(run\s+)?test|make\s+test|python\s+-m\s+(pytest|unittest))\b"
+)
+
+
+def _runs_tests(content: str) -> bool:
+    """Return True when a CI file runs a test command outside comments.
+
+    Args:
+        content: Lowercased CI file text.
+
+    Returns:
+        True if any non-comment part of a line matches _TEST_COMMAND.
+    """
+    for line in content.splitlines():
+        code = line.split(" #", 1)[0]
+        if code.lstrip().startswith("#"):
+            continue
+        if _TEST_COMMAND.search(code):
+            return True
+    return False
 
 
 def _audit_ci_config(directory: str = ".") -> str:
@@ -194,6 +216,8 @@ def _audit_ci_config(directory: str = ".") -> str:
             continue
 
         rel_path = str(ci_file.relative_to(root))
+        if not _runs_tests(content):
+            continue
 
         # Check each keyword against the lowercased file content.
         # A missing keyword means the CI config lacks that best practice.
@@ -475,7 +499,7 @@ def register_tools(mcp: FastMCP) -> None:
     async def audit_ci_config(ctx: Context, directory: str = ".") -> str:
         """Analyze CI configuration for testing issues.
 
-        Checks for missing matrix strategy, artifact upload, fail-fast,
+        Checks test-running CI files for missing matrix strategy, artifact upload,
         and coverage steps in GitHub Actions, GitLab CI, etc.
         """
         return _audit_ci_config(directory=directory)

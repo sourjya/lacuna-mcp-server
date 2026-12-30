@@ -104,7 +104,7 @@ Run expensive analysis where ROI justifies it: mutation, flakiness, performance,
 ## Phase 7: CI Orchestration Audit
 **Tools**: `audit_ci_config`, `list_ci_findings`, `get_ci_summary`
 
-Audit CI configuration for testing issues: matrix, artifacts, fail-fast, coverage.
+Audit CI configuration for testing issues: matrix, artifacts and coverage, in CI files that run tests.
 
 ## Phase 8: Scoring, Remediation & Output
 **Tools**: `score_all_findings`, `generate_remediation_plan`,

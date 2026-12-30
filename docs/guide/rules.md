@@ -48,11 +48,12 @@ Redundant and Slow have no automatic rule yet; they come from the guided audit (
 
 ### Hosted CI rules
 
+These run only on CI files that run a test command (pytest, `npm test`, `go test`, ...), so release, lint and docs workflows are not checked. There is no fail-fast rule: GitHub already defaults `strategy.fail-fast` to true.
+
 | Rule ID | Gap type | Detects | Risk | Blocking | Fix | Files checked |
 |---------|----------|---------|:---:|:---:|-----|---------------|
 | `lacuna-ci-matrix` | misconfigured | Only one runtime version tested | 2 | No | Add `strategy.matrix` | `.github/workflows/*.yml` |
 | `lacuna-ci-artifacts` | misconfigured | Failed test output lost with the runner | 2 | No | Upload reports with `actions/upload-artifact` | `.github/workflows/*.yml` |
-| `lacuna-ci-fail-fast` | misconfigured | A failing matrix leg keeps the others running | 1 | No | Set `strategy.fail-fast: true` | `.github/workflows/*.yml` |
 | `lacuna-ci-coverage` | misconfigured | Coverage never measured in CI | 3 | No | Run coverage in CI and upload it | `.github/workflows/*.yml` |
 | `lacuna-ci-lint` | misconfigured | The CI linter reported a config problem | 2 | No | Apply the linter's change | `.github/workflows/*.yml` |
 

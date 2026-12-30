@@ -12,7 +12,7 @@ Every check exists to answer a question. This page groups the checks by the pill
 | **Quadrant** | Which kinds of testing are we not doing? | 1 | 2 | 1 |
 | **Pyramid** | Is the mix of narrow and broad tests affordable? | 1 | 0 | 4 |
 | **Size** | Is each test as isolated as it should be? | 1 | 12 | 1 |
-| **Trust** | If a test failed, would anyone find out? | 8 | 5 | 2 |
+| **Trust** | If a test failed, would anyone find out? | 7 | 5 | 2 |
 
 A check can serve two pillars, so columns can add up to more than the number of checks.
 
@@ -155,7 +155,6 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | tsconfig without strict<br>`LG-06` | misconfigured | Is the type check really checking? | Makes the type gate catch what people assume it catches. |
 | CI never measures coverage<br>`lacuna-ci-coverage` | misconfigured | Can anyone see what is not covered? | Gives the Risk pillar the evidence it needs. |
 | CI keeps no test output<br>`lacuna-ci-artifacts` | misconfigured | Can a failure be diagnosed later? | Makes flaky failures debuggable once the runner is gone. |
-| No explicit fail-fast<br>`lacuna-ci-fail-fast` | misconfigured | Is the matrix policy a choice? | Proposed for removal: GitHub already defaults fail-fast to true. |
 
 ### Trust: Runs only through the MCP server's `full` profile
 
