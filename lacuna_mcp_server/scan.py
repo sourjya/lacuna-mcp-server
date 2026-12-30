@@ -247,7 +247,7 @@ def update_baseline(path: Path, findings: Iterable[Finding]) -> set[str]:
 
     The baseline may only shrink. New fingerprints are never added, even
     when a scan finds them; accepting one is a person's edit. This is the
-    same ratchet as TactIQ's `.ci-baseline`.
+    same shrink-only ratchet a CI test-count baseline uses.
 
     Args:
         path: Baseline file to read and rewrite.
@@ -374,7 +374,7 @@ def run_scan(
     Args:
         directory: Repo root to scan.
         changed: Git ref; only findings on files differing from it count.
-        file_path: Single file to scan, for the kiro-rails hook.
+        file_path: Single file to scan, for an editor or post-edit hook.
         output_format: "hints" (default) or "json".
         max_hints: Maximum hints printed in hints format.
         baseline: Baseline path; relative paths resolve under directory.

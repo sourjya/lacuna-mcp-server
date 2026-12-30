@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation
+
+- README rewritten for v1.0: `lacuna scan` CLI, scan modes, contract v1.0 (findings.json, hints, exit codes, baseline ratchet), local gate audit, tool profiles, install. Architecture doc gains the scan pipeline and profile-based registration.
+
+## v1.0 — 2026-12-30
+
 ### New Features
 
 - **Local gate audit (A4)**: `audit_local_gates` checks Makefile, shell scripts, git hooks, `.ci-config`, test fixtures and app tsconfigs. LG-01 (pipe without pipefail) and LG-02 (`|| true` or /dev/null) are blocking; LG-03 (skip in connection except), LG-04 (test-count baseline below 80%), LG-05 (function-scoped schema fixture) and LG-06 (tsconfig without strict) are advisory. `_execute_full_audit` and `lacuna scan` now include the local gate audit.
@@ -46,7 +52,7 @@
 ### Infrastructure
 
 - Added `[project.optional-dependencies] ast` extras group (tree-sitter + language grammars)
-- Updated kiro-rails to v0.6.0 (new review prompts, security hooks, steering files)
+- Updated the agent steering toolkit to v0.6.0 (new review prompts, security hooks, steering files)
 - Added product direction paper and 5 new specs (21-25) with roadmap milestones 7-8
 - 69 tools total (was 58), 370 tests (was 296)
 

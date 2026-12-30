@@ -21,7 +21,7 @@ contract. `_execute_full_audit` calls `_audit_local_gates` after the hosted
 CI audit; Part B gates consume the result without a model call.
 
 See also: lacuna_mcp_server/tools/ci_auditor.py for hosted CI checks
-See also: docs/engineering/tactiq/lacuna-folder.md for the LCN ticket home
+See also: lacuna_mcp_server/scan.py for how LG findings gate a scan
 """
 
 from __future__ import annotations

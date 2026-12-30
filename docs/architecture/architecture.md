@@ -193,11 +193,11 @@ graph LR
 
 The state_collector uses lazy imports (deferred `from module import var`) to avoid circular dependencies. It reads state without modifying it.
 
-Three modules (gap_detector, deep_checks, ci_auditor) use the shared `FindingStore` class from `utils/finding_store.py`, which encapsulates the dict, ID generation, and CRUD operations. Each module instantiates its own store with a unique prefix (TG-, DC-, CI-).
+Four modules (gap_detector, deep_checks, ci_auditor, local_gate_auditor) use the shared `FindingStore` class from `utils/finding_store.py`, which encapsulates the dict, ID generation, and CRUD operations. Each module instantiates its own store with a unique prefix (TG-, DC-, CI-, LG-).
 
 ## Tool Registration Pattern
 
-Every tool module follows the same pattern. server.py loops through `TOOL_MODULES` and calls `register_tools(mcp)` on each.
+Every tool module follows the same pattern. server.py reads `LACUNA_PROFILE` at import: `core` (default) calls `core_tools.register_tools(mcp)` for the 5 core tools; `full` loops through `TOOL_MODULES` and calls `register_tools(mcp)` on each (79 tools).
 
 ```mermaid
 sequenceDiagram
@@ -210,7 +210,7 @@ sequenceDiagram
     M->>F: @mcp.tool() decorators
     F-->>F: Store tool handlers
 
-    Note over S: Repeat for all 12 modules
+    Note over S: core: core_tools only. full: repeat for every TOOL_MODULES entry
 
     S->>F: _validate_server()
     F-->>S: Check all tools in SERVER_INSTRUCTIONS
@@ -389,3 +389,26 @@ The JSON report structure:
   "assumptions": ["Coverage reports are from main branch"]
 }
 ```
+
+## `lacuna scan` CLI (contract v1.0)
+
+`cli.py` parses arguments and calls `scan.run_scan()`. The scan never calls a model or the network.
+
+```mermaid
+graph LR
+    CLI[cli.py<br/>argparse] --> RS[scan.run_scan]
+    RS --> RESET[reset_scan_state]
+    RS --> FA[step_orchestrator<br/>_execute_full_audit]
+    FA --> STORES[(TG / CI / LG stores)]
+    STORES --> SCOPE[_scope_findings<br/>--changed / --file]
+    SCOPE --> BL[baseline ratchet<br/>.lacuna/baseline.json]
+    SCOPE --> FJ[.lacuna/findings.json]
+    BL --> GATE[evaluate_gate<br/>exit 0 / 1]
+    SCOPE --> HINTS[3-line hints<br/>--max-hints]
+```
+
+- The full audit runs stack detection, inventory, static mapping, gap detection, the hosted CI audit, the local gate audit and scoring. Deep checks (DC-) are interactive and not part of the scan.
+- `findings.json` is sorted by fingerprint with sorted keys and no timestamps, so repeated scans of one tree are byte-identical.
+- Fingerprints (`utils/fingerprint.py`) are the first 12 hex characters of SHA-256 over rule ID, repo-relative path and symbol/test name. `compare_runs` matches on them.
+- Only `blocking` findings with `source == "tool"` can fail the gate. A baseline fingerprint that no longer appears also fails it, so the baseline only shrinks.
+- Exit codes: 0 clean, 1 gate failure, 2 usage or internal error.

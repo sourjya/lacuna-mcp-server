@@ -1,6 +1,6 @@
 [project]
 name = "lacuna-mcp-server"
-version = "0.3.1"
+version = "1.0.0"
 description = "Lacuna MCP Server - find the missing pieces in your test suite"
 readme = "README.md"
 requires-python = ">=3.12"
