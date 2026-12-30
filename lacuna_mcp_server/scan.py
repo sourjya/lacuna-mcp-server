@@ -584,6 +584,11 @@ def run_scan(
 
     for line in _suite_lines(_inventory_summary):
         print(line, file=sys.stderr)
+    # Impact upkeep (ADR-001 step 6): new high-impact areas and stale paths.
+    from lacuna_mcp_server.impact.upkeep import upkeep_lines
+
+    for line in upkeep_lines(root):
+        print(line, file=sys.stderr)
     # changed-untested (ADR-001 step 8) needs the ref, so it runs here and not
     # in the audit pipeline. Its findings join the gap store before collection.
     if changed:
