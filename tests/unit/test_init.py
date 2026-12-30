@@ -1,4 +1,4 @@
-"""Tests for `lacuna init` (LCN-2, slice 1).
+"""Tests for `lacuna init`, the project bootstrap command.
 
 Covers the one-command bootstrap: the `.lacuna/` directory with empty
 findings, baseline and config files, the `.gitignore` entry, the summary
