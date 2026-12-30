@@ -42,6 +42,16 @@ Pillars are R (Risk), Q (Quadrant), P (Pyramid), S (Size) and T (Trust:
 carries one `pillars` list copied from its rule. The v1 `rqps` object
 (`risk`, `quadrant`, `pyramid_level`, `size`) is removed.
 
+**How each pillar is measured:**
+
+| Pillar | Question it asks | How Lacuna measures it |
+|--------|-----------------|----------------------|
+| **Risk** | Is important code untested? | Counts source files with no matching test, and changed lines with no coverage. Per-finding. |
+| **Quadrant** | What kinds of tests exist? | Classifies test files as unit, integration or e2e by path and import patterns. One line per repo, not per finding. |
+| **Pyramid** | Is the test mix healthy? | Counts test files at each level and compares to the ideal ratio (many unit, fewer integration, few e2e). One line per repo, not per finding. |
+| **Size** | How big is the untested surface? | Lines of code in the file the finding points to. Per-finding. |
+| **Trust** | If a test failed, would anyone find out? | Checks for swallowed exit codes (`LG-01`: piped commands hide failures; `LG-02`: `\|\| true` discards them), no-assertion tests, silent skips, missing coverage reporting, and missing CI artifacts. Per-finding. Trust is new in v2 — it was added because LG-01 and LG-02, the two most actionable checks in v1, both ask the same underlying question: can the safety net actually catch anything? |
+
 Quadrant and Pyramid become one suite-level line each per repo (step 7), not
 per-finding tags.
 
