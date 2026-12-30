@@ -14,7 +14,7 @@ from pathlib import Path
 from lacuna_mcp_server.tools.gap_detector import _findings
 from lacuna_mcp_server.tools.test_code_checks import _check_test_code
 
-BAD_TEST = '''\
+BAD_TEST = """\
 import time
 import requests
 
@@ -22,9 +22,9 @@ import requests
 def test_fetch():
     time.sleep(5)
     requests.get("https://api.example.com/users")
-'''
+"""
 
-GOOD_TEST = '''\
+GOOD_TEST = """\
 import pytest
 
 
@@ -42,7 +42,7 @@ class TestThing:
         client = mocker.Mock()
         client.get("https://api.example.com/users")
         client.get.assert_called_once()
-'''
+"""
 
 
 def _run(tmp_path: Path, text: str, rel: str = "tests/test_api.py") -> set[tuple[str, str, str]]:
