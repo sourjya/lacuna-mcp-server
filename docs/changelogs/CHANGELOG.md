@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Impact file housekeeping (LCN-16)
+
+- **`.gitignore`**: `.lacuna/impact.json` and `.lacuna/baseline.json` are no longer ignored, so teams can commit them. `findings.json`, `index.json` and `runs/` stay ignored. Covered by `tests/unit/test_gitignore.py`.
+
 ### R-QPS v2, steps 3-6 (LCN-10)
 
 - **`lacuna impact draft` (3)**: proposes an impact level (1-5) per area from imports, calls and class names and writes `.lacuna/impact.json` (own `schema_version: "1.0"`). Re-drafting keeps confirmed areas and is byte-identical on one commit; the longer path wins.
