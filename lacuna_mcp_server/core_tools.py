@@ -22,10 +22,9 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.finding_models import Finding
 from lacuna_mcp_server.tools.local_gate_auditor import LOCAL_GATE_RULES
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Rule explanations

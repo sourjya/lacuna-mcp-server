@@ -26,7 +26,7 @@ See also: gap_detector.py for the _findings dict consumed here.
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import Context, FastMCP
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

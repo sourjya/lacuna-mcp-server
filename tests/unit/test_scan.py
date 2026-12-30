@@ -190,7 +190,9 @@ class TestChangedScope:
         (tmp_path / "src" / "app.py").write_text("def main():\n    return 2\n")
 
         assert run_scan(str(tmp_path), changed="HEAD") == 0
-        data = json.loads((tmp_path / ".lacuna" / "findings.json").read_text())
+        # Scoped results go to findings.scoped.json; findings.json is full-scan only.
+        data = json.loads((tmp_path / ".lacuna" / "findings.scoped.json").read_text())
+        assert data["scope"] == {"changed": "HEAD"}
         assert data["findings"]
         assert all(f["location"].startswith("src/app.py:") for f in data["findings"])
 
@@ -282,6 +284,36 @@ class TestScopedScanSafety:
         assert run_scan(str(two_file_repo), file_path="src/a.py") == 0
         assert findings_file.read_text() == full
 
+    def test_changed_scope_does_not_report_other_files_as_stale(
+        self, two_file_repo: Path, monkeypatch
+    ) -> None:
+        """--changed with a baselined finding on an unchanged file exits 0."""
+        import lacuna_mcp_server.scan as scan_module
+
+        monkeypatch.setattr(scan_module, "_changed_paths", lambda d, r: {"src/a.py"})
+        assert run_scan(str(two_file_repo), changed="HEAD") == 0
+
+    def test_changed_scan_keeps_full_findings_file(self, two_file_repo: Path, monkeypatch) -> None:
+        """A --changed scan must not overwrite findings.json; it writes the scoped file."""
+        import lacuna_mcp_server.scan as scan_module
+
+        monkeypatch.setattr(scan_module, "_changed_paths", lambda d, r: {"src/a.py"})
+        assert run_scan(str(two_file_repo)) == 0
+        findings_file = two_file_repo / ".lacuna" / "findings.json"
+        full = findings_file.read_text()
+        assert run_scan(str(two_file_repo), changed="HEAD") == 0
+        assert findings_file.read_text() == full
+        scoped = json.loads((two_file_repo / ".lacuna" / "findings.scoped.json").read_text())
+        assert scoped["scope"] == {"changed": "HEAD"}
+        assert [f["fingerprint"] for f in scoped["findings"]] == ["aaaaaaaaaaaa"]
+
+    def test_file_scan_writes_scoped_file_with_scope(self, two_file_repo: Path) -> None:
+        assert run_scan(str(two_file_repo), file_path="src/b.py") == 0
+        scoped = json.loads((two_file_repo / ".lacuna" / "findings.scoped.json").read_text())
+        assert scoped["scope"] == {"file": "src/b.py"}
+        assert [f["fingerprint"] for f in scoped["findings"]] == ["bbbbbbbbbbbb"]
+        assert not (two_file_repo / ".lacuna" / "findings.json").exists()
+
     def test_write_findings_is_atomic(self, tmp_path: Path, monkeypatch) -> None:
         """A failed write leaves the old findings file intact, not truncated."""
         from lacuna_mcp_server import scan as scan_module
@@ -302,3 +334,26 @@ class TestScopedScanSafety:
             scan_module.write_findings(tmp_path, [_finding()])
         assert target.read_text() == before
         assert [p.name for p in target.parent.iterdir()] == ["findings.json"]
+
+
+# ──────────────────────────────────────────────
+# Skip list and empty scans (v1.0.1 gate fixes, item 5)
+# ──────────────────────────────────────────────
+
+
+class TestScanRootUnderSkippedName:
+    def test_repo_under_build_dir_reports_findings(self, tmp_path: Path) -> None:
+        """A repo whose parent folder is named build is still scanned."""
+        repo = tmp_path / "build" / "r"
+        repo.mkdir(parents=True)
+        (repo / "Makefile").write_text("lint:\n\truff check . || true\n")
+        run_scan(str(repo))
+        data = json.loads((repo / ".lacuna" / "findings.json").read_text())
+        assert any(f["rule_id"] == "LG-02" for f in data["findings"])
+
+    def test_scan_with_no_files_checked_exits_2(self, tmp_path: Path, capsys) -> None:
+        """An empty tree is a tool error, not a silent pass."""
+        from lacuna_mcp_server.cli import main
+
+        assert main(["scan", str(tmp_path)]) == 2
+        assert "no files" in capsys.readouterr().err

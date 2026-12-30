@@ -9,7 +9,9 @@ dependencies = [
     # advisories, all fixed in mcp 2.2.0. 2.x is a major version with
     # breaking API changes (FastMCP/Context in server.py and tools/), so the
     # upgrade is tracked as its own change rather than bumped here.
-    "mcp[cli]>=1.6.0",
+    # Pinned below 2: mcp 2.x removed mcp.server.fastmcp, so an unpinned
+    # fresh install (no uv.lock) resolved 2.x and the server would not start.
+    "mcp[cli]>=1.6.0,<2",
     "pydantic>=2.10.6",
     "loguru>=0.7.0",
 ]

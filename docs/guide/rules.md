@@ -17,18 +17,18 @@ What Lacuna looks for, how it tags each finding, and how it decides what to fix 
 
 ## Local gate rules (LG-01..06)
 
-Besides hosted CI files, Lacuna checks the gates developers run locally: Makefiles (`*.mk`), shell scripts, git hooks (`.githooks/`, `.husky/`, `hooks/`), `.ci-config` files, test fixtures and tsconfig files. Every finding is `misconfigured`.
+Besides hosted CI files, Lacuna checks the gates developers run locally: Makefiles (`*.mk`), shell scripts, `run:` steps in `.github/workflows/*.yml`, git hooks (`.githooks/`, `.husky/`, `hooks/`), `.ci-config` files, test fixtures and tsconfig files. Every finding is `misconfigured`.
 
 | Rule | Detects | Blocking |
 |------|---------|:---:|
-| LG-01 | A test/check command piped with no `pipefail`, so the pipe hides its exit code | Yes |
-| LG-02 | A lint/type-check/test command ending in `\|\| true` or writing to `/dev/null` | Yes |
+| LG-01 | A test/check command piped with no `pipefail`, so the pipe hides its exit code | No (advisory in v1.0.1) |
+| LG-02 | A lint/type-check/test command whose failure is swallowed (`\|\| true`, `\|\| :`, `\|\| echo`, `; true`, `set +e` ... `exit 0`, `/dev/null`, `continue-on-error: true` on a workflow test step) | No (advisory in v1.0.1) |
 | LG-03 | A fixture calling `pytest.skip` inside an `except` around a connection | No |
 | LG-04 | A test-count baseline below 80% of the tests counted | No |
 | LG-05 | A function-scoped fixture that creates or drops the whole schema | No |
 | LG-06 | An app-build tsconfig with no `strict` setting | No |
 
-Only blocking findings fail `lacuna scan`; see [exit codes](scan-cli.md#exit-codes).
+Only blocking findings fail `lacuna scan`; see [exit codes](scan-cli.md#exit-codes). LG-01 and LG-02 read shell commands token by token, so quoted text and comments do not trigger them; they stay advisory until a full shell parser replaces those heuristics.
 
 ## R-QPS classification
 

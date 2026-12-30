@@ -112,14 +112,19 @@ Every local gate finding has gap type `misconfigured`.
 
 | Rule | What it detects | Why it matters | Risk | Blocking |
 |------|-----------------|----------------|:---:|:---:|
-| LG-01 | A test or check command piped (`\|`) with no `pipefail` | The shell returns the *last* command's exit code, so `pytest \| tee log` hides failures | 4 | Yes |
-| LG-02 | A lint, type-check or test command ending in `\|\| true` or sent to `/dev/null` | The failure is swallowed on purpose; the gate can never fail | 4 | Yes |
+| LG-01 | A test or check command piped (`\|`) with no `pipefail` | The shell returns the *last* command's exit code, so `pytest \| tee log` hides failures | 4 | No (v1.0.1) |
+| LG-02 | A lint, type-check or test command ending in `\|\| true` or sent to `/dev/null` | The failure is swallowed on purpose; the gate can never fail | 4 | No (v1.0.1) |
 | LG-03 | A fixture calling `pytest.skip` inside an `except` around a connection | When the database is down, tests are *skipped*, not failed, and CI goes green without running them | 2 | No |
 | LG-04 | A test-count baseline below 80% of the tests actually found | Up to a fifth of the suite could vanish without the count check noticing | 2 | No |
 | LG-05 | A function-scoped fixture that creates or drops the whole schema | The suite becomes slow and order-dependent | 2 | No |
 | LG-06 | An app-build tsconfig with no `strict` setting | Type errors that a strict compiler would stop can reach production | 2 | No |
 
-**Why only LG-01 and LG-02 block.** A blocking finding fails `lacuna scan`
+**Why LG-01 and LG-02 are advisory for now.** In v1.0 these two rules blocked.
+Their line matcher flagged quoted text and comments and missed `|| :` or
+`; true`, so most of their blocking findings were false. v1.0.1 reads commands
+token by token and makes both advisory until a full shell parser lands.
+
+**Which rules may block.** A blocking finding fails `lacuna scan`
 (exit code 1), so it must be both deterministic and unambiguous. A pipe without
 `pipefail` or an `|| true` on a test command hides failures in every case.
 LG-03 to LG-06 are real risks but can have legitimate exceptions (an optional

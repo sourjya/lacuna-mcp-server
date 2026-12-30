@@ -38,8 +38,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from mcp.server.fastmcp import Context, FastMCP
-
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 from lacuna_mcp_server.utils.state_collector import get_state_summary
 
 # ──────────────────────────────────────────────

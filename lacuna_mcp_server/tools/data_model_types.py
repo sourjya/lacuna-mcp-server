@@ -28,8 +28,6 @@ See also: models/finding_models.py for GapType, FindingCategory, Confidence
 
 from enum import Enum
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.finding_models import Confidence, FindingCategory, GapType
 from lacuna_mcp_server.models.inventory_models import TestLevel, TestSize
 from lacuna_mcp_server.models.project_models import (
@@ -38,6 +36,7 @@ from lacuna_mcp_server.models.project_models import (
     Language,
     TestRunner,
 )
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Registry - maps model names to enum classes

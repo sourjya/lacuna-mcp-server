@@ -23,9 +23,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.finding_models import Finding
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

@@ -40,9 +40,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.utils.file_utils import ensure_lacuna_dir
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 
 def _timestamp() -> str:

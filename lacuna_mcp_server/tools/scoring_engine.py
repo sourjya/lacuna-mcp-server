@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from mcp.server.fastmcp import Context, FastMCP
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 if TYPE_CHECKING:
     from lacuna_mcp_server.models.finding_models import Finding

@@ -37,12 +37,11 @@ See also: tools/test_inventory.py for _source_entries and _test_entries
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.finding_models import (
     Confidence,
 )
 from lacuna_mcp_server.utils.finding_store import FindingStore
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

@@ -35,9 +35,8 @@ from __future__ import annotations
 
 import re
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.utils.finding_store import FindingStore
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

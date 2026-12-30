@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Optional dependency check

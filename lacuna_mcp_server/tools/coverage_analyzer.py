@@ -44,9 +44,8 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.coverage_models import FileCoverage
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

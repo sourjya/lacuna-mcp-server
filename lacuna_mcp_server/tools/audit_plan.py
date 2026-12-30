@@ -25,9 +25,8 @@ See also: step_orchestrator.py for phase-by-phase navigation (follow_audit_plan)
 
 from __future__ import annotations
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.utils.file_utils import detect_code_in_directory
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 
 def _get_test_gap_audit_plan(directory: str = ".") -> str:

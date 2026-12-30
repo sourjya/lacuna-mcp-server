@@ -36,8 +36,6 @@ See also: tools/step_orchestrator.py for phase advancement logic
 
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.project_models import (
     AuditMode,
     CISystem,
@@ -45,6 +43,7 @@ from lacuna_mcp_server.models.project_models import (
     ProjectContext,
     TestRunner,
 )
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

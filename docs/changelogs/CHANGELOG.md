@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Gate Fixes (v1.0.1)
+
+- **Install**: `mcp[cli]` pinned to `>=1.6.0,<2` (2.x removed `mcp.server.fastmcp`, so a fresh install without `uv.lock` could not start). Tool modules import the SDK through `utils/mcp_compat.py`, so `lacuna scan` runs even when the MCP SDK is missing or incompatible.
+- **Scoped scans**: `--changed` and `--file` never write `findings.json`; they write `.lacuna/findings.scoped.json` with a `scope` field (`{"changed": ref}` or `{"file": path}`).
+- **Skip list**: dependency/build folder names (`build`, `dist`, `venv`, ...) are matched relative to the scan root, so a repo that lives under such a folder is scanned. A scan that checked no files exits 2 instead of passing.
+- **LG-01/LG-02**: commands are read token by token (shlex) instead of line by line. Now caught: `|| :`, `|| echo ...`, `; true`, `set +e` ... `exit 0`, backslash-continued commands, pipefail only in a comment. No longer flagged: `command -v ruff >/dev/null || exit 1`, quoted text, comments, `| tee log; exit ${PIPESTATUS[0]}`. Both rules are **advisory** (not blocking) until a full shell parser lands.
+- **Workflows**: LG-01/LG-02 run on `run:` steps in `.github/workflows/*.yml` (`shell: bash` counts as pipefail); `continue-on-error: true` on a test step is LG-02.
+
 ### New Features
 
 - **`lacuna report`**: writes a standalone HTML trend report (default `.lacuna/reports/trend.html`, `--output PATH` to change) from `.lacuna/index.json` and the run files: summary header, inline SVG chart of blocking (red) and advisory (blue) findings per run, run table with ▲/▼ deltas and duration, and findings new or fixed since the first run. No scripts or external assets; follows `prefers-color-scheme`; fits mobile. Empty index gives a "no data" page; a missing or malformed index exits 2.

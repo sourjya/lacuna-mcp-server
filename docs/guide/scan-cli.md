@@ -13,8 +13,8 @@ lacuna scan [DIR] [--changed REF] [--file PATH]
 | Flag | Default | What it does |
 |------|---------|--------------|
 | `DIR` | `.` | Repo root to scan |
-| `--changed REF` | off | Keep only findings on files that differ from git `REF` (plus untracked files) |
-| `--file PATH` | off | Keep only findings for one file. Does not rewrite `findings.json`, so a per-save hook keeps the full-repo results |
+| `--changed REF` | off | Keep only findings on files that differ from git `REF` (plus untracked files). `--changed` and `--file` write `.lacuna/findings.scoped.json` (with a `scope` field) and never rewrite `findings.json`, so hooks and changed-file gates keep the full-repo results |
+| `--file PATH` | off | Keep only findings for one file |
 | `--format` | `hints` | `hints` prints 3-line hints; `json` prints the findings document |
 | `--max-hints N` | `10` | Maximum hints printed (`0` prints none) |
 | `--baseline FILE` | `.lacuna/baseline.json` | Baseline of accepted fingerprints |
@@ -36,7 +36,7 @@ Every mode runs the same audit (stack detection, inventory, test mapping, gap de
 |------|---------|
 | `0` | Clean: no new blocking finding, no stale baseline entry |
 | `1` | Gate fails: a new blocking finding, or a baseline fingerprint that no longer appears |
-| `2` | Usage or internal error |
+| `2` | Usage or internal error, or the scan checked no files (empty or fully skipped tree) |
 
 ## Hints
 
@@ -118,7 +118,8 @@ All output goes to `.lacuna/` in the scanned repo (gitignore it):
 
 ```
 .lacuna/
-  findings.json                       # lacuna scan, contract v1.0, deterministic
+  findings.json                       # full lacuna scan, contract v1.0, deterministic
+  findings.scoped.json                # last --changed / --file scan, with its scope
   baseline.json                       # accepted fingerprints (optional, commit this one)
   runs/2026-12-30-211500.json         # copy of findings.json per full scan
   index.json                          # one summary row per full scan

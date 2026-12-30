@@ -40,8 +40,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
-
 from lacuna_mcp_server.models.inventory_models import (
     InventorySummary,
     SourceEntry,
@@ -51,6 +49,7 @@ from lacuna_mcp_server.models.inventory_models import (
 )
 from lacuna_mcp_server.models.project_models import Language
 from lacuna_mcp_server.utils.id_generator import SequentialIdGenerator
+from lacuna_mcp_server.utils.mcp_compat import Context, FastMCP
 
 # ──────────────────────────────────────────────
 # Module-level state

@@ -301,7 +301,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "loguru", specifier = ">=0.7.0" },
-    { name = "mcp", extras = ["cli"], specifier = ">=1.6.0" },
+    { name = "mcp", extras = ["cli"], specifier = ">=1.6.0,<2" },
     { name = "pydantic", specifier = ">=2.10.6" },
     { name = "tree-sitter", marker = "extra == 'ast'", specifier = ">=0.22.0" },
     { name = "tree-sitter-java", marker = "extra == 'ast'", specifier = ">=0.23.0" },

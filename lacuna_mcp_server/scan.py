@@ -38,6 +38,10 @@ SCHEMA_VERSION = "1.0"
 DEFAULT_MAX_HINTS = 10
 _BASELINE_FILENAME = "baseline.json"
 _FINDINGS_FILENAME = "findings.json"
+# Results of a --file or --changed scan. Kept apart from findings.json so a
+# per-save hook or a changed-files gate never replaces the full-repo results
+# that reviews and trend reports read.
+_SCOPED_FINDINGS_FILENAME = "findings.scoped.json"
 # Run history: one timestamped copy of findings.json per full scan, plus an
 # index with one summary row per run. Read by the get_trend_report tool.
 RUNS_DIRNAME = "runs"
@@ -228,18 +232,32 @@ def _atomic_write_text(path: Path, text: str) -> None:
         raise
 
 
-def write_findings(directory: Path, findings: Sequence[Finding]) -> Path:
-    """Write `.lacuna/findings.json` and return its path.
+def write_findings(
+    directory: Path, findings: Sequence[Finding], scope: dict[str, str] | None = None
+) -> Path:
+    """Write the findings file and return its path.
 
     sort_keys=True removes any dependence on dict insertion order, and the
     single trailing newline keeps the file byte-identical across runs.
 
-    Side effects: creates `.lacuna/` and writes the findings file.
+    Args:
+        directory: Repo root; the file goes in `<directory>/.lacuna/`.
+        findings: Findings to export.
+        scope: None for a full scan, which writes `findings.json`. For a
+            scoped scan, `{"changed": ref}` or `{"file": path}`; the result
+            goes to `findings.scoped.json` with the scope recorded, so
+            `findings.json` always holds full-repo results.
+
+    Side effects: creates `.lacuna/` and writes one findings file.
     """
     lacuna_dir = directory / ".lacuna"
     lacuna_dir.mkdir(parents=True, exist_ok=True)
     document = build_findings_document(findings, directory)
-    path = lacuna_dir / _FINDINGS_FILENAME
+    if scope:
+        document["scope"] = scope
+        path = lacuna_dir / _SCOPED_FINDINGS_FILENAME
+    else:
+        path = lacuna_dir / _FINDINGS_FILENAME
     _atomic_write_text(path, json.dumps(document, indent=2, sort_keys=True) + "\n")
     return path
 
@@ -518,13 +536,16 @@ def run_scan(
         FileNotFoundError: if directory does not exist.
         ValueError: if max_hints is negative, a hint is empty, or update
             is combined with changed or file_path.
+        RuntimeError: if the scan checked no files at all, so an empty or
+            fully skipped tree is a tool error (exit 2), never a pass.
 
-    Side effects: writes `.lacuna/findings.json` (skipped for a file_path
-    scan, so a per-save hook cannot wipe the full-repo results);
-    optionally the baseline. A full scan (no changed, no file_path) also
-    saves `.lacuna/runs/<start time>.json` and appends to
-    `.lacuna/index.json`.
+    Side effects: a full scan writes `.lacuna/findings.json`, saves
+    `.lacuna/runs/<start time>.json` and appends to `.lacuna/index.json`.
+    A changed or file_path scan writes only `.lacuna/findings.scoped.json`
+    (with its scope recorded), so it cannot replace the full-repo results.
+    Optionally rewrites the baseline (full scans only).
     """
+    from lacuna_mcp_server.tools.local_gate_auditor import files_checked
     from lacuna_mcp_server.tools.step_orchestrator import _execute_full_audit
 
     root = Path(directory)
@@ -544,6 +565,11 @@ def run_scan(
     clock = time.monotonic()
     reset_scan_state()
     _execute_full_audit(str(root))
+    # The local gate walk sees every non-skipped file in the tree. Zero means
+    # the scan looked at nothing (empty tree, or everything skipped), and a
+    # gate that checked nothing must not report a clean pass.
+    if files_checked() == 0:
+        raise RuntimeError(f"no files were checked under {root}; nothing to scan")
     # The audit always runs on the whole repo. Keep the unscoped set: the
     # stale-baseline check must compare against every finding, or a scoped
     # run reports out-of-scope baseline entries as stale and fails.
@@ -557,13 +583,19 @@ def run_scan(
         update_baseline(baseline_path, findings)
     accepted = load_baseline(baseline_path)
 
-    # A --file scan is the per-save editor hook; it must not replace the
-    # full-repo findings file with one file's findings.
-    findings_path = None if file_path else write_findings(root, findings).resolve()
+    # Scoped results never replace findings.json: the per-save hook uses
+    # --file and a changed-files gate uses --changed, and both would
+    # otherwise make reviews read part of the repo as the whole.
+    scope: dict[str, str] | None = None
+    if changed:
+        scope = {"changed": changed}
+    elif file_path:
+        scope = {"file": file_path}
+    findings_path = write_findings(root, findings, scope).resolve()
     _, new_blocking, _ = evaluate_gate(findings, accepted)
     _, _, stale = evaluate_gate(all_findings, accepted)
     code = 1 if new_blocking or stale else 0
-    if findings_path is not None and not changed:
+    if scope is None:
         duration_ms = int((time.monotonic() - clock) * 1000)
         record_run(root / ".lacuna", findings_path, findings, started, duration_ms)
 
