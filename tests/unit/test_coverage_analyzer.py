@@ -323,7 +323,10 @@ def _cobertura(sources: list[str], files: dict[str, float]) -> str:
         f'<line number="1" hits="1"/></lines></class>'
         for name, rate in files.items()
     )
-    return f'<?xml version="1.0"?><coverage><sources>{src}</sources><packages><package><classes>{classes}</classes></package></packages></coverage>'
+    return (
+        f'<?xml version="1.0"?><coverage><sources>{src}</sources>'
+        f"<packages><package><classes>{classes}</classes></package></packages></coverage>"
+    )
 
 
 class TestRepoCoverageLoading:
