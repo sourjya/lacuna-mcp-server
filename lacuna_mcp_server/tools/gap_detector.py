@@ -77,6 +77,7 @@ def _add_finding(
     fix: str = "",
     symbol: str = "",
     blocking: bool = False,
+    source: str = "tool",
 ) -> str:
     """Create a Finding and store it in _findings.
 
@@ -100,6 +101,8 @@ def _add_finding(
         fix: Concrete fix; auto-detectors always set it.
         symbol: Symbol or test name for rules that target one.
         blocking: True only for deterministic high-confidence rules.
+        source: "tool" for detectors (default) or "model" for findings an
+            agent adds through the MCP tool; model findings never block.
 
     Returns:
         Confirmation string with the assigned finding ID.
@@ -121,6 +124,7 @@ def _add_finding(
         fix=fix,
         symbol=symbol,
         blocking=blocking,
+        source=source,
     )
     return f"Added finding {fid}: {title}"
 
@@ -509,7 +513,9 @@ def register_tools(mcp: FastMCP) -> None:
         unit, integration, e2e, regression, performance, fuzzing, flakiness, data_env, ci.
         Gap type must be: missing, weak, redundant, brittle, slow, misconfigured.
         """
-        return _add_finding(category, title, summary, gap_type, risk, confidence, recommended_action)
+        # An agent added this finding, so the contract marks it `model`
+        # (LCN-9 item 15); model findings can never fail the scan gate.
+        return _add_finding(category, title, summary, gap_type, risk, confidence, recommended_action, source="model")
 
     @mcp.tool()
     async def get_finding(ctx: Context, finding_id: str) -> str:

@@ -115,6 +115,24 @@ class TestToolCalls:
         assert "Integration test finding" in text
         await mcp.call_tool("clear_findings", {})
 
+    async def test_agent_added_finding_is_source_model(self) -> None:
+        """LCN-9 item 15: a finding added through the MCP tool is `source: model`.
+
+        The scan contract says agent findings are `model` and never block;
+        detector findings stay `tool`.
+        """
+        from lacuna_mcp_server.tools.gap_detector import _add_finding, _findings
+
+        await mcp.call_tool("clear_findings", {})
+        await mcp.call_tool("add_finding", {
+            "category": "unit", "title": "Agent gap", "summary": "s", "gap_type": "missing", "risk": 4,
+        })
+        _add_finding("unit", "Detector gap", "s", "missing")
+        by_title = {f.title: f for f in _findings.values()}
+        assert by_title["Agent gap"].source == "model"
+        assert by_title["Detector gap"].source == "tool"
+        await mcp.call_tool("clear_findings", {})
+
     async def test_score_findings(self) -> None:
         """Should score findings and return sorted results."""
         await mcp.call_tool("clear_findings", {})
