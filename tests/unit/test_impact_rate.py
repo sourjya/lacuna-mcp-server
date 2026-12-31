@@ -299,3 +299,73 @@ class TestScanIsolation:
         assert run_scan(str(tmp_path)) == 0
         data = json.loads((tmp_path / ".lacuna" / "findings.json").read_text())
         assert all(f["impact_source"] in ("rules", "model", "confirmed") for f in data["findings"])
+
+
+# ──────────────────────────────────────────────
+# T-14, T-15: reach (spec 4.4, LCN-20)
+# ──────────────────────────────────────────────
+
+_SECRETS_MODEL = "class User(Model):\n    password = CharField()\n"
+_VIEW = "from models.user import User\n\nclass UserView(View):\n    pass\n"
+
+
+class TestReach:
+    """An entry file inherits one hop from what it imports, minus 1."""
+
+    def test_t14_view_importing_secrets_is_level_4_when_on(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(rate, "REACH_ENABLED", True)
+        _write(tmp_path, "models/user.py", _SECRETS_MODEL)
+        _write(tmp_path, "views/user_view.py", _VIEW)
+        ratings = rate_repo(tmp_path).ratings
+        assert ratings["models/user.py"].level == 5
+        view = ratings["views/user_view.py"]
+        assert view.level == 4
+        assert [(r.rule, r.line) for r in view.reasons] == [("reach", 1)]
+        assert "models/user.py" in view.reasons[0].says
+
+    def test_t15_same_view_is_level_3_when_off(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(rate, "REACH_ENABLED", False)
+        _write(tmp_path, "models/user.py", _SECRETS_MODEL)
+        _write(tmp_path, "views/user_view.py", _VIEW)
+        view = rate_repo(tmp_path).ratings["views/user_view.py"]
+        assert view.level == 3
+        assert [r.rule for r in view.reasons] == ["entry-class"]
+
+    def test_non_entry_file_gets_no_reach(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(rate, "REACH_ENABLED", True)
+        _write(tmp_path, "models/user.py", _SECRETS_MODEL)
+        _write(tmp_path, "services/helper.py", "from models.user import User\n")
+        assert rate_repo(tmp_path).ratings["services/helper.py"].level == 2
+
+    def test_one_hop_only(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(rate, "REACH_ENABLED", True)
+        _write(tmp_path, "models/user.py", _SECRETS_MODEL)
+        _write(tmp_path, "services/helper.py", "from models.user import User\n")
+        _write(tmp_path, "views/v.py", "import services.helper\n\nclass V(View):\n    pass\n")
+        assert rate_repo(tmp_path).ratings["views/v.py"].level == 3
+
+    def test_import_of_name_inside_module_counts(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        # `import app.models.user` with the file at src/app/models/user.py:
+        # the leading `src` part is stripped to find the module.
+        monkeypatch.setattr(rate, "REACH_ENABLED", True)
+        _write(tmp_path, "src/app/models/user.py", _SECRETS_MODEL)
+        _write(tmp_path, "src/app/views.py", "import app.models.user\n\n@app.get('/')\ndef index():\n    pass\n")
+        assert rate_repo(tmp_path).ratings["src/app/views.py"].level == 4
+
+    def test_cap_still_lowers_reach(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(rate, "REACH_ENABLED", True)
+        _write(tmp_path, "models/user.py", _SECRETS_MODEL)
+        _write(tmp_path, "views/user_view.py", _VIEW)
+        rule = {
+            "id": "views-low",
+            "fact": "path_part",
+            "names": ["views"],
+            "action": "cap",
+            "level": 3,
+            "says": "views are low",
+            "origin": "learned",
+        }
+        _write(tmp_path, ".lacuna/learned-rules.json", json.dumps({"schema_version": "1.0", "rules": [rule]}))
+        assert rate_repo(tmp_path).ratings["views/user_view.py"].level == 3

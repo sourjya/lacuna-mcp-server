@@ -3,7 +3,9 @@
 Every source file (see `files.py`) gets a level from 1 to 5:
 
 1. Own level: the highest level of any matching `raise` rule, or 2.
-2. Reach level: 0 while `REACH_ENABLED` is False (phase 2 adds it, spec 4.4).
+2. Reach level (spec 4.4, LCN-20): an entry file takes the highest own
+   level among the files it imports, minus 1. One hop only. 0 for any
+   other file, and for every file while `REACH_ENABLED` is False.
 3. The higher of the two.
 4. Any matching `cap` rule lowers the result to the lowest matching cap.
 5. An entry in `.lacuna/impact.json` (schema 2.0) for the file wins.
@@ -30,7 +32,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from lacuna_mcp_server.impact.facts import file_facts
+from lacuna_mcp_server.impact.facts import Fact, file_facts
 from lacuna_mcp_server.impact.files import SourceSet, not_read_line, source_files, split_areas
 from lacuna_mcp_server.impact.rules import Rule, first_hit, repo_rules
 
@@ -38,9 +40,18 @@ from lacuna_mcp_server.impact.rules import Rule, first_hit, repo_rules
 # Constants
 # ──────────────────────────────────────────────
 
-# Spec 4.4: entry files inherit a level from what they import. Off until
-# gate A5 (phase 2) decides. A constant, not a user setting.
+# Spec 4.4: entry files inherit a level from what they import. Gate A5
+# (phase 2) decides its value. A constant, not a user setting.
 REACH_ENABLED = False
+
+# The built-in rules whose match makes a file an entry file (spec 4.4).
+ENTRY_RULE_IDS = frozenset({"entry-class", "entry-function"})
+
+# Reach is the imported file's own level minus this (spec 4.4, guard P13).
+REACH_DROP = 1
+
+# The reason `rule` shown when reach sets a file's level.
+REACH_REASON_RULE = "reach"
 
 # A file no rule matches (spec 4.1: "A file with no evidence is 2").
 NO_EVIDENCE_LEVEL = 2
@@ -115,33 +126,144 @@ class RepoRating:
 # ──────────────────────────────────────────────
 
 
-def rate_file(root: Path, rel_path: str, rules: list[Rule]) -> FileRating:
-    """Rate one source file from its facts and `rules` (spec 4.3 steps 1-4).
+# A rule with the line of its first hit in one file.
+_Hits = list[tuple[Rule, int]]
 
-    A file that does not parse stays at level 2 with "could not parse".
+
+@dataclass
+class _Matched:
+    """The rule hits of one parsed file, before reach and caps are applied.
+
+    Why separate from the level: reach (spec 4.4) needs every file's own
+    level before any entry file's level can be set, so matching and
+    combining run as two passes over the repo.
     """
+
+    facts: list[Fact]  # the file's facts; reach reads its `imports`
+    raises: _Hits  # matching `raise` rules
+    caps: _Hits  # matching `cap` rules
+
+    @property
+    def own(self) -> int:
+        """Spec 4.3 step 1: the highest matching `raise` level, or 2."""
+        return max((rule.level for rule, _ in self.raises), default=NO_EVIDENCE_LEVEL)
+
+    @property
+    def is_entry(self) -> bool:
+        """Whether an entry rule matched, so the file may take reach."""
+        return any(rule.id in ENTRY_RULE_IDS for rule, _ in self.raises)
+
+
+def _match(root: Path, rel_path: str, rules: list[Rule]) -> _Matched | None:
+    """Read one file's facts and find its matching rules; None if it does not parse."""
     facts = file_facts(root, rel_path)
     if facts is None:
-        return FileRating(rel_path, NO_EVIDENCE_LEVEL, SOURCE_RULES, [Reason("", 0, COULD_NOT_PARSE)])
-    raises: list[tuple[Rule, int]] = []
-    caps: list[tuple[Rule, int]] = []
+        return None
+    raises: _Hits = []
+    caps: _Hits = []
     for rule in rules:
         hit = first_hit(rule, facts, rel_path)
         if hit is not None:
             (caps if rule.action == "cap" else raises).append((rule, hit.line))
+    return _Matched(facts, raises, caps)
 
-    own = max((rule.level for rule, _ in raises), default=NO_EVIDENCE_LEVEL)
-    reach = 0  # spec 4.4; phase 2 computes it when REACH_ENABLED is True.
-    level = max(own, reach)
-    setters = [(rule, line) for rule, line in raises if rule.level == level]
+
+def _combine(rel_path: str, matched: _Matched | None, reach: Reason | None = None, reach_level: int = 0) -> FileRating:
+    """Spec 4.3 steps 1-4: own level, reach, the higher of the two, then caps.
+
+    `reach` is the reason shown when `reach_level` is above the own level.
+    A file that did not parse (`matched` None) stays at 2, "could not parse".
+    """
+    if matched is None:
+        return FileRating(rel_path, NO_EVIDENCE_LEVEL, SOURCE_RULES, [Reason("", 0, COULD_NOT_PARSE)])
+    raises, caps = matched.raises, matched.caps
+    own = matched.own
+    level = max(own, reach_level)
+    reasons = [Reason(rule.id, line, rule.says) for rule, line in raises if rule.level == level]
+    if reach is not None and reach_level > own:
+        reasons = [reach]
     if caps:
         lowest = min(rule.level for rule, _ in caps)
         if lowest < level:
             level = lowest
-            setters = [(rule, line) for rule, line in caps if rule.level == lowest]
-    reasons = [Reason(rule.id, line, rule.says) for rule, line in setters]
-    matched = tuple(rule.id for rule, _ in raises + caps)
-    return FileRating(rel_path, level, SOURCE_RULES, reasons, matched)
+            reasons = [Reason(rule.id, line, rule.says) for rule, line in caps if rule.level == lowest]
+    matched_ids = tuple(rule.id for rule, _ in raises + caps)
+    return FileRating(rel_path, level, SOURCE_RULES, reasons, matched_ids)
+
+
+def rate_file(root: Path, rel_path: str, rules: list[Rule]) -> FileRating:
+    """Rate one source file from its facts and `rules`, without reach.
+
+    Reach needs the whole repo, so only `rate_repo` applies it. A file that
+    does not parse stays at level 2 with "could not parse".
+    """
+    return _combine(rel_path, _match(root, rel_path, rules))
+
+
+# ──────────────────────────────────────────────
+# Reach (spec 4.4)
+# ──────────────────────────────────────────────
+
+
+def module_names(rel_path: str) -> list[str]:
+    """The module names of a file, longest first (spec 4.4).
+
+    The path with `/` as `.`, `.py` and a trailing `.__init__` removed, then
+    that name with leading parts stripped one at a time. One-part names are
+    not used: `src/app/core/security.py` gives `src.app.core.security`,
+    `app.core.security` and `core.security`.
+    """
+    parts = list(PurePosixPath(rel_path).with_suffix("").parts)
+    if parts and parts[-1] == "__init__":
+        parts.pop()
+    return [".".join(parts[i:]) for i in range(len(parts) - 1)]
+
+
+def module_index(paths: list[str]) -> dict[str, str]:
+    """Module name -> file path, for every source file.
+
+    When two files share a name, the path that sorts first keeps it (spec 4.4).
+    """
+    index: dict[str, str] = {}
+    for rel in sorted(paths):
+        for name in module_names(rel):
+            index.setdefault(name, rel)
+    return index
+
+
+def imported_file(name: str, index: dict[str, str]) -> str | None:
+    """The file an `imports` fact names, or None (spec 4.4).
+
+    It names B when it equals a module name of B, or one followed by `.`
+    and one more name (`from a.b import c` records `a.b.c`). The longest
+    matching name wins, which is the fact itself before its parent.
+    """
+    if name in index:
+        return index[name]
+    parent = name.rpartition(".")[0]
+    return index.get(parent) if parent else None
+
+
+def reach_of(rel_path: str, matched: _Matched, own: dict[str, int], index: dict[str, str]) -> tuple[int, Reason | None]:
+    """An entry file's reach level and the reason for it (spec 4.4).
+
+    The highest own level among the files it imports, minus 1. One hop:
+    `own` holds own levels, never levels already raised by reach. The
+    reason names the first import (by line) of the highest file.
+    """
+    best: tuple[int, int, str] | None = None  # (level, line, target)
+    for fact in matched.facts:
+        if fact.kind != "imports":
+            continue
+        target = imported_file(fact.name, index)
+        if target is None or target == rel_path:
+            continue
+        if best is None or own[target] > best[0]:
+            best = (own[target], fact.line, target)
+    if best is None:
+        return 0, None
+    level = best[0] - REACH_DROP
+    return level, Reason(REACH_REASON_RULE, best[1], f"imports {best[2]} (level {best[0]})")
 
 
 # ──────────────────────────────────────────────
@@ -249,7 +371,16 @@ def rate_repo(root: Path | str) -> RepoRating:
     entries = load_entries(root)
     source = source_files(root)
     areas = split_areas(root, source.files)
-    ratings = {rel: apply_entries(root, rate_file(root, rel, rules), entries) for rel in source.files}
+    matched = {rel: _match(root, rel, rules) for rel in source.files}
+    reach: dict[str, tuple[int, Reason | None]] = {}
+    if REACH_ENABLED:
+        own = {rel: m.own if m is not None else NO_EVIDENCE_LEVEL for rel, m in matched.items()}
+        index = module_index(source.files)
+        reach = {rel: reach_of(rel, m, own, index) for rel, m in matched.items() if m is not None and m.is_entry}
+    ratings = {}
+    for rel, m in matched.items():
+        level, why = reach.get(rel, (0, None))
+        ratings[rel] = apply_entries(root, _combine(rel, m, why, level), entries)
     return RepoRating(source=source, areas=areas, ratings=ratings)
 
 
