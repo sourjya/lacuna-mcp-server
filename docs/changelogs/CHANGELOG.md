@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### `lacuna pseudo-test` (LCN-14, ADR-001 step 8b)
+
+- **New opt-in command**: empties each covered function (changed since `HEAD~1` by default, or `--all`), runs only its covering tests (from coverage.py per-test contexts) with a timeout, restores it, and reports `lacuna-pseudo-tested` when no test fails. `--dry-run` lists functions and tests without editing (`lacuna_mcp_server/pseudo_test.py`).
+- **Safe restore**: refuses a dirty tree; backs each file up to `.lacuna/pseudo-test-backup/`, restores on any exit including SIGTERM and Ctrl-C (exit 130), checks the SHA-256 afterwards, and restores leftovers from a killed run first.
+- **Registry**: `pseudo-tested` renamed `lacuna-pseudo-tested`, status `planned` -> new status `command` (rendered on `pillars.md`). Docs: `scan-cli.md`, `rules.md`.
+- Tests: `tests/unit/test_pseudo_test.py` (12).
+
 ### CLI ergonomics (LCN-13)
 
 - **`--rule IDS` / `--severity TIERS`** on `lacuna scan`: comma lists that narrow the printed output and the new-blocking gate. Findings files and the stale-baseline check stay unfiltered.

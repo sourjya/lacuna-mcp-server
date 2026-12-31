@@ -8,11 +8,11 @@ Every check exists to answer a question. This page groups the checks by the pill
 
 | Pillar | The question it asks | In `lacuna scan` | MCP only | Planned |
 |---|---|:---:|:---:|:---:|
-| **Risk** | If this code broke, how bad would it be, and how likely is it? | 5 | 4 | 1 |
-| **Quadrant** | Which kinds of testing are we not doing? | 1 | 2 | 1 |
-| **Pyramid** | Is the mix of narrow and broad tests affordable? | 1 | 0 | 4 |
-| **Size** | Is each test as isolated as it should be? | 3 | 10 | 1 |
-| **Trust** | If a test failed, would anyone find out? | 8 | 4 | 2 |
+| **Risk** | If this code broke, how bad would it be, and how likely is it? | 5 | 1 | 4 | 0 |
+| **Quadrant** | Which kinds of testing are we not doing? | 1 | 0 | 2 | 1 |
+| **Pyramid** | Is the mix of narrow and broad tests affordable? | 1 | 0 | 0 | 4 |
+| **Size** | Is each test as isolated as it should be? | 3 | 0 | 10 | 1 |
+| **Trust** | If a test failed, would anyone find out? | 8 | 1 | 4 | 1 |
 
 A check can serve two pillars, so columns can add up to more than the number of checks.
 
@@ -34,6 +34,12 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | Python test with no assertion<br>`lacuna-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
 | Changed lines no test executes<br>`lacuna-changed-untested` | missing | Did we test what we just changed? | Targets new code, where untested changes are most likely to hold faults. |
 
+### Risk: Runs only when you type its own command (`lacuna pseudo-test`)
+
+| Check | Gap | It asks | How it helps |
+|---|---|---|---|
+| Covered function whose body can be deleted<br>`lacuna-pseudo-tested` | weak | If this function did nothing, would a test fail? | Proves weak assertions instead of guessing. A cheap first step before full mutation testing. |
+
 ### Risk: Runs only through the MCP server's `full` profile
 
 | Check | Gap | It asks | How it helps |
@@ -42,12 +48,6 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | High-value file worth mutating<br>`lacuna-mutation-candidate` | weak | Would the tests notice a fault here? | Aims expensive mutation runs at code where a silent fault costs most. |
 | Parser with no fuzz or property test<br>`lacuna-no-fuzz-test` | missing | Has this parser seen hostile input? | Finds edge cases that hand-written examples do not think of. |
 | JS test with no assertion<br>`lacuna-js-no-assertion` | weak | Can this test ever fail for the right reason? | Finds tests that add coverage and prove nothing. |
-
-### Risk: Planned, not built
-
-| Check | Gap | It asks | How it helps |
-|---|---|---|---|
-| Covered function whose body can be deleted<br>`pseudo-tested` | weak | If this function did nothing, would a test fail? | Proves weak assertions instead of guessing. A cheap first step before full mutation testing. |
 
 ## Quadrant
 
@@ -157,6 +157,12 @@ A check can serve two pillars, so columns can add up to more than the number of 
 | CI never measures coverage<br>`lacuna-ci-coverage` | misconfigured | Can anyone see what is not covered? | Gives the Risk pillar the evidence it needs. |
 | CI keeps no test output<br>`lacuna-ci-artifacts` | misconfigured | Can a failure be diagnosed later? | Makes flaky failures debuggable once the runner is gone. |
 
+### Trust: Runs only when you type its own command (`lacuna pseudo-test`)
+
+| Check | Gap | It asks | How it helps |
+|---|---|---|---|
+| Covered function whose body can be deleted<br>`lacuna-pseudo-tested` | weak | If this function did nothing, would a test fail? | Proves weak assertions instead of guessing. A cheap first step before full mutation testing. |
+
 ### Trust: Runs only through the MCP server's `full` profile
 
 | Check | Gap | It asks | How it helps |
@@ -170,5 +176,4 @@ A check can serve two pillars, so columns can add up to more than the number of 
 
 | Check | Gap | It asks | How it helps |
 |---|---|---|---|
-| Covered function whose body can be deleted<br>`pseudo-tested` | weak | If this function did nothing, would a test fail? | Proves weak assertions instead of guessing. A cheap first step before full mutation testing. |
 | Test no gate ever runs<br>`unrun-test` | misconfigured | Is this test collected and run anywhere? | Finds misnamed, skipped or orphaned tests that give false comfort. |

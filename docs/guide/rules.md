@@ -47,6 +47,14 @@ Redundant and Slow are **planned**: no `lacuna scan` rule produces them yet (see
 | `lacuna-no-fuzz-test` | missing | Parser or input handler with no fuzz or property test | 3 | No | Add a Hypothesis test with malformed input | Source files |
 | `lacuna-isolation-check` | brittle | Large or end-to-end test may share data or state | 2 | No | Function-scoped fixtures; roll back state | Test files |
 
+### Opt-in command: `lacuna pseudo-test`
+
+| Rule ID | Gap type | Detects | Risk | Blocking | Fix | Files checked |
+|---------|----------|---------|:---:|:---:|-----|---------------|
+| `lacuna-pseudo-tested` | weak | A covered function whose body can be replaced by a bare `return` and no covering test fails | 3 | No | Assert on the function's result or side effect | coverage.py JSON with per-test contexts + the covering tests |
+
+Runs only through `lacuna pseudo-test`, never in `lacuna scan`, because it edits source files (and restores them). See [the scan CLI](scan-cli.md#opt-in-lacuna-pseudo-test).
+
 ### Hosted CI rules
 
 These run only on CI files that run a test command (pytest, `npm test`, `go test`, ...), so release, lint and docs workflows are not checked. There is no fail-fast rule: GitHub already defaults `strategy.fail-fast` to true.

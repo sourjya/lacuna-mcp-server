@@ -111,6 +111,21 @@ def build_parser() -> argparse.ArgumentParser:
     explain = subparsers.add_parser("explain", help="Explain a rule: why it matters and how to fix it.")
     explain.add_argument("rule_id", metavar="RULE_ID", help="Rule such as LG-02 or lacuna-no-assertion.")
 
+    # LCN-14: opt-in only. It edits source files (and restores them), so it is
+    # never part of `lacuna scan` and never runs unless typed.
+    pseudo = subparsers.add_parser("pseudo-test", help="Opt-in: empty each covered function and see if any test fails.")
+    pseudo.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
+    scope = pseudo.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--changed", metavar="REF", default="HEAD~1", help="Only functions changed since REF (default HEAD~1)."
+    )
+    scope.add_argument("--all", action="store_true", help="Check every covered function.")
+    pseudo.add_argument(
+        "--coverage", metavar="FILE", default="coverage.json", help="coverage.py JSON with per-test contexts."
+    )
+    pseudo.add_argument("--timeout", type=float, default=60.0, metavar="SECONDS", help="Per test run (default 60).")
+    pseudo.add_argument("--dry-run", action="store_true", help="List functions and their tests; edit nothing.")
+
     report = subparsers.add_parser("report", help="Write an HTML trend report from scan history.")
     report.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
     report.add_argument("--output", metavar="PATH", help="Report file (default .lacuna/reports/trend.html).")
@@ -211,6 +226,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         print(text)
         return 0
+
+    if args.command == "pseudo-test":
+        from lacuna_mcp_server.pseudo_test import run_pseudo_test
+
+        try:
+            return run_pseudo_test(
+                directory=args.directory,
+                changed=None if args.all else args.changed,
+                coverage_file=args.coverage,
+                timeout=args.timeout,
+                dry_run=args.dry_run,
+            )
+        except Exception as exc:  # noqa: BLE001 - CLI boundary: any error is a tool error.
+            print(f"lacuna pseudo-test error: {exc}", file=sys.stderr)
+            return 2
 
     if args.command == "impact":
         try:

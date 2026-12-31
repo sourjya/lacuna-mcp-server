@@ -56,6 +56,38 @@ Hints colour the rule ID (red for blocking, yellow otherwise) only when stdout i
 
 Runs a scan, then polls the tree every `--interval` seconds (default `1`) and scans again after any file is added, edited or removed. `.lacuna/`, `.git/`, virtual environments, `node_modules/` and caches are not watched. A scan error is printed and the watch keeps going; Ctrl-C stops it with exit `0`. It polls rather than using inotify, so it needs no extra dependency and sees edits made from Windows on a WSL mount.
 
+## Opt-in: `lacuna pseudo-test`
+
+```
+lacuna pseudo-test [DIR] [--changed REF | --all] [--coverage FILE]
+                   [--timeout SECONDS] [--dry-run]
+```
+
+For each covered function, it replaces the body with a bare `return` (`None`, `0`/`1`, `''`/`'x'`, `True`/`False`, `[]`... by return type), runs only the tests that cover it, then restores it. If no test fails, it prints a `lacuna-pseudo-tested` hint (pillars R and T): tests run the code but check nothing it does. It never runs as part of `lacuna scan`.
+
+| Flag | Default | What it does |
+|------|---------|--------------|
+| `--changed REF` | `HEAD~1` | Only functions with lines changed since `REF` |
+| `--all` | off | Every covered function |
+| `--coverage FILE` | `coverage.json` | coverage.py JSON with per-test contexts |
+| `--timeout SECONDS` | `60` | Per test run. A timed-out function prints `timeout:` and is not judged |
+| `--dry-run` | off | List each function and its tests; edit nothing |
+
+It needs per-test coverage contexts, and stops (exit `2`) without them:
+
+```
+pytest --cov --cov-context=test
+coverage json --show-contexts
+```
+
+Safety:
+
+- It refuses to start (exit `2`) when tracked files have uncommitted changes.
+- Before each edit, the original is copied to `.lacuna/pseudo-test-backup/`. It is restored on every exit, including Ctrl-C and SIGTERM (exit `130`). The file's SHA-256 is checked after the restore; on a mismatch the backup is kept and the run fails.
+- After a SIGKILL, the next run restores any leftover backup before anything else.
+
+Exit `0` when the check finished: the rule is advisory, never blocking.
+
 ## Config file: `.lacuna/config.toml`
 
 Default output flags can live in `<DIR>/.lacuna/config.toml`, under `[scan]`. A flag on the command line always wins. Allowed keys: `format`, `max_hints`, `rule`, `severity`, `baseline`. `rule` and `severity` take a list or a comma string. An unknown key or bad TOML is exit `2`.

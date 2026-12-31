@@ -120,7 +120,7 @@ Each step works without the next.
 5. `lacuna impact init` and its two MCP tools. Needs decision 3.
 6. Upkeep: report new high-impact areas and stale paths.
 7. Suite-level Quadrant and Pyramid lines (stderr, after the coverage line).
-8. New checks: `changed-untested` (built as rule `lacuna-changed-untested`, the prefix every code rule uses), then `pseudo-tested`.
+8. New checks: `changed-untested` (built as rule `lacuna-changed-untested`, the prefix every code rule uses), then `pseudo-tested` (built as rule `lacuna-pseudo-tested`, an opt-in `lacuna pseudo-test` command, LCN-14).
 
 ## Consequences
 

@@ -486,17 +486,19 @@
    "fix": "Add or extend a test that executes the changed lines, then regenerate the coverage report."
   },
   {
-   "id": "pseudo-tested",
+   "id": "lacuna-pseudo-tested",
    "name": "Covered function whose body can be deleted",
    "gap_type": "weak",
    "pillars": [
     "R",
     "T"
    ],
-   "status": "planned",
+   "status": "command",
    "blocking": false,
    "asks": "If this function did nothing, would a test fail?",
-   "mitigates": "Proves weak assertions instead of guessing. A cheap first step before full mutation testing."
+   "mitigates": "Proves weak assertions instead of guessing. A cheap first step before full mutation testing.",
+   "why": "Tests run this function, but none fails when its body is replaced by a bare return.",
+   "fix": "Add an assertion on this function's result or side effect to the test that calls it."
   },
   {
    "id": "unrun-test",

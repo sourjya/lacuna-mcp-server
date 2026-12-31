@@ -95,7 +95,9 @@ def test_explain_rule_uses_registry_text() -> None:
 def test_explain_rule_says_planned_for_planned_rule() -> None:
     from lacuna_mcp_server.core_tools import _explain_rule
 
-    result = _explain_rule("pseudo-tested")
+    # `pseudo-tested` was the example until LCN-14 made it live; any planned rule works.
+    result = _explain_rule("stale-test")
+    assert RULES["stale-test"]["status"] == "planned"
     assert "planned" in result.lower()
     assert not result.startswith("Error")
 
