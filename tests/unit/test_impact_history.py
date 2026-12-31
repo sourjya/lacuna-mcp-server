@@ -149,3 +149,26 @@ def test_score_json_when_usable(tmp_path: Path, capsys: pytest.CaptureFixture[st
 def test_score_outside_git_is_not_enough_history(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x = 1\n")
     assert score(tmp_path) == {"usable": False}
+
+
+# ──────────────────────────────────────────────
+# Phase 1 (LCN-19): per-level and per-rule sets (spec 4.6 "Reported sets")
+# ──────────────────────────────────────────────
+
+
+def test_score_reports_level_and_rule_sets(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "pay.py").write_text("import stripe\n")
+    _git(tmp_path, "add", "pay.py")
+    _git(tmp_path, "commit", "-q", "-m", "Add pay")
+    root = _repo(tmp_path, [("pay.py", 4, 3), ("b.py", 16, 12)])
+    stats = file_history(root)
+    expected = measure(stats, ["pay.py"], ["b.py", "pay.py"])
+
+    result = score(root)
+
+    assert result["usable"] is True
+    assert result["level5"] == expected
+    assert result["level45"] == expected
+    assert result["rules"]["moves-money"] == expected
+    assert result["rules"]["saves-data"] == measure(stats, [], ["b.py", "pay.py"])

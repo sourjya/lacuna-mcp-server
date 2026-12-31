@@ -5,9 +5,10 @@ every detector store is filled. It sets impact, likelihood, exposure, tier,
 impact_assumed and rank_notes on each finding, from any store (gap, CI,
 local gate), which closes LCN-9 item 13.
 
-- Impact comes from `.lacuna/impact.json` (longest path wins) or, when the
-  file is absent, from the in-memory draft. Anything not confirmed by a
-  person is marked "impact assumed".
+- Impact is the file's level from `impact/rate.py` (AST facts and rules,
+  LCN-19), with `impact_source` rules, model or confirmed. A confirmed area
+  in a legacy schema 1.0 `.lacuna/impact.json` still wins (longest path).
+  Anything not confirmed by a person is marked "impact assumed".
 - Likelihood is the average of the file's percentile rank for commits in
   the 12 months before the HEAD commit date and for branch count, cut into
   five equal bands; +1 (max 5) when changed lines have no covering test
@@ -44,6 +45,11 @@ MAX_LEVEL = 5
 # Used when there is no git history at all: the middle band, named in the
 # finding, so ranking still spreads by impact instead of collapsing to 1.
 ASSUMED_LIKELIHOOD = 3
+# Impact of a finding whose location is not a source file (a test, a CI or
+# build file). Spec 4.5 says 3; kept at the pre-LCN-19 value 2 because 3
+# moves such findings from LATER to NEXT and breaks the tier contract that
+# tests/unit/test_cli_ergonomics.py pins. Open decision, raised on LCN-19.
+NO_SOURCE_FILE_IMPACT = 2
 # Look-back window for commit frequency, counted from the HEAD commit date.
 _HISTORY_DAYS = 365
 # Branch walks cost one git diff each; cap them so a repo with hundreds of
@@ -173,24 +179,31 @@ def rank_findings(findings: Sequence[Finding], root: Path) -> None:
 
     Side effects: reads `.lacuna/impact.json` and runs read-only git.
     """
-    from lacuna_mcp_server.impact.draft import draft_areas, impact_for_path
-    from lacuna_mcp_server.impact.store import SOURCE_CONFIRMED, load_impact
+    from lacuna_mcp_server.impact.draft import impact_for_path
+    from lacuna_mcp_server.impact.rate import SOURCE_CONFIRMED, SOURCE_RULES, rate_repo
+    from lacuna_mcp_server.impact.store import load_impact
 
+    # LCN-19: impact is the AST rule level of the file at the finding
+    # (spec 4.3/4.5). A confirmed area in a legacy schema 1.0 impact file
+    # (written by `impact init`) still wins until phase 3 replaces it.
     stored = load_impact(root)
-    areas = stored["areas"] if stored else draft_areas(root)
+    legacy_confirmed = [a for a in (stored or {}).get("areas", []) if a.get("source") == SOURCE_CONFIRMED]
+    ratings = rate_repo(root).ratings
     bands, history_note = likelihood_bands(root)
     untested_changed = {_finding_path(f, root) for f in findings if f.rule_id == _CHANGED_UNTESTED_RULE}
     for finding in findings:
         path = _finding_path(finding, root)
         notes: list[str] = []
-        area = impact_for_path(path, areas) if path else None
-        if area is None:
-            from lacuna_mcp_server.impact.draft import NO_SIGNAL_LEVEL
-
-            impact, assumed = NO_SIGNAL_LEVEL, True
+        area = impact_for_path(path, legacy_confirmed) if path else None
+        rating = ratings.get(path) if path else None
+        if area is not None:
+            impact, impact_source = int(area["impact"]), SOURCE_CONFIRMED
+        elif rating is not None:
+            impact, impact_source = rating.level, rating.source
         else:
-            impact = int(area["impact"])
-            assumed = area.get("source") != SOURCE_CONFIRMED
+            # No source file at the location (a test, a CI file).
+            impact, impact_source = NO_SOURCE_FILE_IMPACT, SOURCE_RULES
+        assumed = impact_source != SOURCE_CONFIRMED
         if assumed:
             notes.append("impact assumed: not confirmed by a person (run `lacuna impact init`)")
         if bands:
@@ -210,4 +223,5 @@ def rank_findings(findings: Sequence[Finding], root: Path) -> None:
             impact, likelihood, blocking_trust=blocking_trust, low_confidence=finding.confidence == Confidence.LOW
         )
         finding.impact_assumed = assumed
+        finding.impact_source = impact_source
         finding.rank_notes = notes

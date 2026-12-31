@@ -146,6 +146,9 @@ class Finding(BaseModel):
     impact_assumed: bool = Field(
         default=False, description="True while the impact level is drafted, not confirmed by a person"
     )
+    # LCN-19 (impact spec 4.5): where `impact` came from. "rules" (shown as
+    # "impact assumed"), "model" or "confirmed". None until a scan ranks it.
+    impact_source: str | None = Field(default=None, description="Where impact came from: rules, model or confirmed")
     rank_notes: list[str] = Field(default_factory=list, description="Plain notes on how the rank was set")
     rule_id: str = Field(default="unknown", description="Stable ID of the rule that fired")
     why: str = Field(

@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.0",
+  "rules": [
+    {
+      "id": "moves-money",
+      "fact": "imports",
+      "match": "prefix",
+      "names": ["stripe", "braintree", "paypalrestsdk", "paypalcheckoutsdk", "adyen", "razorpay", "omise", "square", "mollie"],
+      "level": 5,
+      "says": "moves money",
+      "origin": "builtin"
+    },
+    {
+      "id": "uses-auth-library",
+      "fact": "imports",
+      "match": "prefix",
+      "names": ["jwt", "jose", "passlib", "bcrypt", "argon2", "pwdlib", "authlib", "oauthlib", "fido2", "webauthn", "pyotp", "ldap3", "allauth", "oauth2_provider"],
+      "level": 5,
+      "says": "uses an auth library",
+      "origin": "builtin"
+    },
+    {
+      "id": "defines-access-check",
+      "fact": "defines_function",
+      "match": "exact",
+      "names": ["authenticate", "check_password", "set_password", "verify_password", "login", "has_perm", "has_perms", "has_permission", "has_object_permission"],
+      "level": 5,
+      "says": "checks access",
+      "origin": "builtin"
+    },
+    {
+      "id": "defines-access-class",
+      "fact": "inherits",
+      "match": "suffix",
+      "names": ["Permission", "AuthenticationBackend", "ModelBackend", "BaseAuthentication", "TokenAuthentication"],
+      "level": 5,
+      "says": "defines an access check",
+      "origin": "builtin"
+    },
+    {
+      "id": "stores-secrets",
+      "fact": "stores_field",
+      "match": "word",
+      "names": ["password", "passwd", "secret", "token", "totp"],
+      "level": 5,
+      "says": "stores secrets",
+      "origin": "builtin"
+    },
+    {
+      "id": "stores-money",
+      "fact": "stores_decimal_field",
+      "match": "word",
+      "names": ["amount", "price", "total", "tax", "balance", "fee", "refund", "cost"],
+      "level": 5,
+      "says": "stores money",
+      "origin": "builtin"
+    },
+    {
+      "id": "stores-personal-data",
+      "fact": "stores_field",
+      "match": "word",
+      "names": ["email", "phone", "birth", "iban", "street", "postcode"],
+      "level": 4,
+      "says": "stores personal data",
+      "origin": "builtin"
+    },
+    {
+      "id": "deletes-data",
+      "fact": "calls",
+      "match": "exact",
+      "names": ["delete", "rmtree", "unlink", "drop_all"],
+      "level": 4,
+      "says": "deletes data",
+      "origin": "builtin"
+    },
+    {
+      "id": "sets-security-config",
+      "fact": "assigns",
+      "match": "exact",
+      "names": ["SECRET_KEY", "ALLOWED_HOSTS", "AUTHENTICATION_BACKENDS", "AUTH_PASSWORD_VALIDATORS", "CSRF_TRUSTED_ORIGINS"],
+      "level": 4,
+      "not_in": ["scripts", "dev", "tools", "project_template"],
+      "says": "sets security config",
+      "origin": "builtin"
+    },
+    {
+      "id": "saves-data",
+      "fact": "calls",
+      "match": "exact",
+      "names": ["save", "create", "update", "bulk_create", "bulk_update", "get_or_create", "update_or_create", "commit"],
+      "level": 3,
+      "says": "saves data",
+      "origin": "builtin"
+    },
+    {
+      "id": "entry-class",
+      "fact": "inherits",
+      "match": "suffix",
+      "names": ["View", "ViewSet", "APIView", "Mutation", "Resource", "Consumer"],
+      "level": 3,
+      "says": "handles requests",
+      "origin": "builtin"
+    },
+    {
+      "id": "entry-function",
+      "fact": "decorated_with",
+      "match": "exact",
+      "names": ["route", "get", "post", "put", "patch", "delete", "api_view", "action", "task", "shared_task", "receiver"],
+      "level": 3,
+      "says": "handles requests or jobs",
+      "origin": "builtin"
+    }
+  ]
+}

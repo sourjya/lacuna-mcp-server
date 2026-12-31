@@ -134,8 +134,10 @@ def build_parser() -> argparse.ArgumentParser:
     # R-QPS v2 impact areas (LCN-10 steps 3 and 5, ADR-001 decision 3).
     impact = subparsers.add_parser("impact", help="Draft or confirm .lacuna/impact.json.")
     impact_sub = impact.add_subparsers(dest="impact_command", required=True)
-    impact_draft = impact_sub.add_parser("draft", help="Propose an impact level per area from the code.")
+    # LCN-19: rates every source file from AST facts and rules (spec 4.3). Writes nothing.
+    impact_draft = impact_sub.add_parser("draft", help="Rate every source file's impact from the code.")
     impact_draft.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
+    impact_draft.add_argument("--json", action="store_true", help="Print the ratings as JSON.")
     impact_init = impact_sub.add_parser("init", help="Confirm impact levels by answering guided questions.")
     impact_init.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
     # LCN-18: the history scorer (spec 4.6). Measures only; writes nothing.
@@ -250,9 +252,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "impact":
         try:
             if args.impact_command == "draft":
-                from lacuna_mcp_server.impact.draft import run_impact_draft
+                from lacuna_mcp_server.impact.rate import run_impact_draft
 
-                return run_impact_draft(args.directory)
+                return run_impact_draft(args.directory, as_json=args.json)
             if args.impact_command == "score":
                 from lacuna_mcp_server.impact.history import run_impact_score
 

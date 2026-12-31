@@ -21,6 +21,8 @@ import subprocess
 from pathlib import Path
 
 from lacuna_mcp_server.impact.files import source_files
+from lacuna_mcp_server.impact.rate import rate_repo
+from lacuna_mcp_server.impact.rules import repo_rules
 
 # ──────────────────────────────────────────────
 # Constants (spec 4.6)
@@ -147,23 +149,35 @@ def measure(stats: dict[str, tuple[int, int]], subset: list[str], universe: list
 
 
 def score(root: Path | str) -> dict[str, object]:
-    """Score the history of `root`'s source files and return the totals.
+    """Score the history of `root`'s source files against their levels.
 
     Returns `{"usable": False}` under MIN_FIXES fixes. Otherwise the counts
-    of source files, touches and fixes, and the overall rate. Per-level
-    sets arrive with phase 1, when files have levels (spec 8).
+    of source files, touches and fixes, the overall rate, and `measure` of
+    the reported sets (spec 4.6): `level5` (files at 5), `level45` (files
+    at 4 or 5) and `rules` (rule id -> the files it matches). Levels come
+    from `rate.rate_repo`, the same rating the scan uses (LCN-19).
     """
     files = source_files(root).files
     stats = file_history(root)
     touches, fixes = _sums(stats, files)
     if fixes < MIN_FIXES:
         return {"usable": False}
+    ratings = rate_repo(root).ratings
+    level5 = [rel for rel in files if ratings[rel].level == 5]
+    level45 = [rel for rel in files if ratings[rel].level >= 4]
+    rules = {
+        rule.id: measure(stats, [rel for rel in files if rule.id in ratings[rel].matched], files)
+        for rule in repo_rules(root)
+    }
     return {
         "usable": True,
         "files": len(files),
         "touches": touches,
         "fixes": fixes,
         "rate": measure(stats, files, files)["rate"],
+        "level5": measure(stats, level5, files),
+        "level45": measure(stats, level45, files),
+        "rules": rules,
     }
 
 
