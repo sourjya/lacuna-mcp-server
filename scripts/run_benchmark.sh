@@ -145,6 +145,9 @@ import re
 import statistics
 import sys
 
+# The reach setting the ratings were made with (spec 4.4, gate A5, LCN-20).
+from lacuna_mcp_server.impact.rate import REACH_ENABLED
+
 rows = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
 gates_path, write_baseline, baseline_path = sys.argv[2], sys.argv[3] == "1", sys.argv[4]
 A8_LIMIT = 0.15  # spec 6.2, provisional
@@ -203,8 +206,8 @@ print(f"S1 median level5 lift={medians['level5']['lift']} -> {'STOP' if s1_stop 
 if write_baseline:
     doc = {
         "schema_version": "1.0",
-        "_comment": "Phase 1 baseline (spec 6.3, LCN-19): built-in rules, reach off. Change only in a 'benchmark:' commit.",
-        "reach_enabled": False,
+        "_comment": f"Baseline (spec 6.3): built-in rules, reach {'on' if REACH_ENABLED else 'off'}. Change only in a 'benchmark:' commit.",
+        "reach_enabled": REACH_ENABLED,
         "repos": baseline_repos,
         "median": {"usable_repos": len(usable), **medians},
     }

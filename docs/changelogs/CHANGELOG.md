@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Impact rating phase 2: reach, entry files inherit from imports (LCN-20)
+
+- **Reach** (`impact/rate.py`, spec 4.4): an entry file (`entry-class` or `entry-function` match) takes the highest own level among the files it imports, minus 1. One hop only; caps still apply. Import graph: an `imports` fact equals a module name of a file (path as dots, leading parts stripped, one-part names unused) or one plus one more name; longest name, then first path, wins. Reason shown: `reach:<line> imports <path> (level N)`.
+- **Gate A5, run 2026-12-31** (level 4-5, medians over 7 usable repos): reach off catch 0.3241, lift 1.1598, share 0.1218; reach on catch 0.4545, lift 1.1302, share 0.1680. Catch +13.0 points (need 10), lift 1.13 (need 1.0), share 16.8% (limit 35%). **Passes: `REACH_ENABLED = True`.** Level 5 unchanged (reach tops out at 4). A1, A4, A8 pass in all 9 repos; A2 and A3 hold against the old baseline.
+- **Baseline** `tests/benchmark/baseline.json` rewritten with reach on. `scripts/run_benchmark.sh` now records the real `REACH_ENABLED` in the baseline instead of a fixed `false`.
+- Tests: `test_impact_rate.py` +6 (T-14, T-15, non-entry, one hop, stripped module name, cap over reach); `test_reach_is_off` became `test_reach_is_on`; `test_run_benchmark.py` checks the baseline's `reach_enabled` matches the constant.
+
 ### Impact rating phase 1: AST file rating with 12 built-in rules (LCN-19, ADR-002)
 
 - **Facts** (`lacuna_mcp_server/impact/facts.py`, spec 4.3): 10 kinds read with `ast` (imports with relative imports resolved, calls, assigns, functions, classes, bases, decorators, stored fields, decimal fields, path parts), each with its line. File names are never facts.

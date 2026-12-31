@@ -42,7 +42,9 @@ from lacuna_mcp_server.impact.rules import Rule, first_hit, repo_rules
 
 # Spec 4.4: entry files inherit a level from what they import. Gate A5
 # (phase 2) decides its value. A constant, not a user setting.
-REACH_ENABLED = False
+# A5 run 2026-12-31 (LCN-20), level 4-5 medians over 7 usable repos:
+# catch 0.3241 -> 0.4545 (+13.0 points), lift 1.1302, share 0.168. Passes.
+REACH_ENABLED = True
 
 # The built-in rules whose match makes a file an entry file (spec 4.4).
 ENTRY_RULE_IDS = frozenset({"entry-class", "entry-function"})

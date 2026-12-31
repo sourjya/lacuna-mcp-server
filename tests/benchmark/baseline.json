@@ -1,10 +1,10 @@
 {
-  "_comment": "Phase 1 baseline (spec 6.3, LCN-19): built-in rules, reach off. Change only in a 'benchmark:' commit.",
+  "_comment": "Baseline (spec 6.3): built-in rules, reach on. Change only in a 'benchmark:' commit.",
   "median": {
     "level45": {
-      "catch": 0.3241,
-      "lift": 1.1598,
-      "share": 0.1218
+      "catch": 0.4545,
+      "lift": 1.1302,
+      "share": 0.168
     },
     "level5": {
       "catch": 0.125,
@@ -13,7 +13,7 @@
     },
     "usable_repos": 7
   },
-  "reach_enabled": false,
+  "reach_enabled": true,
   "repos": {
     "django-oscar": {
       "commit": "b2231ba8e6a8c3161515ccf4ec9e59ffc0439da5",
@@ -27,9 +27,9 @@
       "commit": "22519c33c5b8ab396e918b73cff7b994beb0c191",
       "files": 887,
       "level45": {
-        "catch": 0.3273,
-        "lift": 1.1727,
-        "share": 0.1218
+        "catch": 0.4545,
+        "lift": 1.1675,
+        "share": 0.168
       },
       "level5": {
         "catch": 0.1818,
@@ -50,9 +50,9 @@
       "commit": "c1a205f85ace1d997b3590b65b2c7255686ce278",
       "files": 478,
       "level45": {
-        "catch": 0.3241,
-        "lift": 0.9963,
-        "share": 0.1464
+        "catch": 0.3981,
+        "lift": 1.1302,
+        "share": 0.1611
       },
       "level5": {
         "catch": 0.1111,
@@ -65,9 +65,9 @@
       "commit": "1051972aa3cbf6a95831ea2e65f67494aabdbfff",
       "files": 781,
       "level45": {
-        "catch": 0.25,
-        "lift": 1.1906,
-        "share": 0.0602
+        "catch": 0.2812,
+        "lift": 1.0255,
+        "share": 0.0871
       },
       "level5": {
         "catch": 0.125,
@@ -81,8 +81,8 @@
       "files": 174,
       "level45": {
         "catch": 0.6471,
-        "lift": 0.9753,
-        "share": 0.2299
+        "lift": 0.9736,
+        "share": 0.2356
       },
       "level5": {
         "catch": 0.2647,
@@ -95,9 +95,9 @@
       "commit": "8dcb625506a15b14844488c6c48b9198f7b8dfb3",
       "files": 555,
       "level45": {
-        "catch": 0.4091,
-        "lift": 0.8417,
-        "share": 0.2198
+        "catch": 0.5,
+        "lift": 0.8989,
+        "share": 0.2631
       },
       "level5": {
         "catch": 0.1667,
@@ -110,9 +110,9 @@
       "commit": "30e96205b5ec2045a8f298aea62f831a296eecfe",
       "files": 1154,
       "level45": {
-        "catch": 0.2812,
-        "lift": 1.1598,
-        "share": 0.1196
+        "catch": 0.5938,
+        "lift": 1.3779,
+        "share": 0.2799
       },
       "level5": {
         "catch": 0.0625,
@@ -126,8 +126,8 @@
       "files": 670,
       "level45": {
         "catch": 0.1944,
-        "lift": 1.622,
-        "share": 0.0806
+        "lift": 1.5709,
+        "share": 0.0851
       },
       "level5": {
         "catch": 0.0,

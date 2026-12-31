@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from lacuna_mcp_server.impact import rate
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run_benchmark.sh"
 
 
@@ -137,7 +139,8 @@ def test_benchmark_writes_baseline_when_asked(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     doc = json.loads(out.read_text())
-    assert doc["reach_enabled"] is False
+    # The baseline records the reach setting it was made with (LCN-20, gate A5).
+    assert doc["reach_enabled"] is rate.REACH_ENABLED
     assert doc["repos"]["usable"]["commit"] == usable
     assert set(doc["repos"]["usable"]["level5"]) == {"lift", "catch", "share"}
     assert set(doc["median"]["level45"]) == {"lift", "catch", "share"}

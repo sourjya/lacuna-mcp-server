@@ -147,8 +147,9 @@ class TestFileLevel:
         assert rating.level == 5
         assert [r.rule for r in rating.reasons] == ["moves-money"]
 
-    def test_reach_is_off(self) -> None:
-        assert rate.REACH_ENABLED is False
+    def test_reach_is_on(self) -> None:
+        # Gate A5 passed on 2026-12-31 (LCN-20): reach stays on.
+        assert rate.REACH_ENABLED is True
 
 
 # ──────────────────────────────────────────────
