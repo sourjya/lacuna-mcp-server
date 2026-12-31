@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### CLI ergonomics (LCN-13)
+
+- **`--rule IDS` / `--severity TIERS`** on `lacuna scan`: comma lists that narrow the printed output and the new-blocking gate. Findings files and the stale-baseline check stay unfiltered.
+- **`--format sarif`**: SARIF 2.1.0 with the lacuna fingerprint in `partialFingerprints["lacuna/v1"]` (`lacuna_mcp_server/sarif.py`).
+- **`lacuna explain RULE_ID`**: the `explain_rule` MCP tool's text from `rules/registry.json`; unknown rule exits `2`.
+- **`.lacuna/config.toml`** `[scan]` defaults for `format`, `max_hints`, `rule`, `severity`, `baseline` (stdlib `tomllib`); flags win, unknown keys exit `2`.
+- **`lacuna diff REF`**: shorthand for `scan --changed REF`. Hint rule IDs are coloured on a TTY unless `NO_COLOR` is set.
+- **`lacuna watch`**: re-scan on change by polling (`--interval`, default 1s), no new dependency (`lacuna_mcp_server/watch.py`).
+- Tests: `tests/unit/test_cli_ergonomics.py` (19). Docs: `docs/guide/scan-cli.md`.
+
 ### v1 weighted scorer removed (LCN-15)
 
 - **Breaking: six MCP tools removed** from the `full` profile (79 -> 73 tools): `score_all_findings`, `get_scoring_weights`, `set_scoring_weights`, `add_modifier_to_finding`, `remove_modifier_from_finding`, `list_priority_modifiers`. `tools/scoring_engine.py` is deleted.

@@ -6,8 +6,12 @@
 
 ```
 lacuna scan [DIR] [--changed REF] [--file PATH]
-            [--format hints|json] [--max-hints N]
+            [--format hints|json|sarif] [--max-hints N]
+            [--rule IDS] [--severity TIERS]
             [--baseline FILE] [--update-baseline]
+lacuna diff REF [DIR] [output flags]
+lacuna watch [DIR] [--interval SECONDS] [output flags]
+lacuna explain RULE_ID
 ```
 
 | Flag | Default | What it does |
@@ -15,10 +19,53 @@ lacuna scan [DIR] [--changed REF] [--file PATH]
 | `DIR` | `.` | Repo root to scan |
 | `--changed REF` | off | Keep only findings on files that differ from git `REF` (plus untracked files). `--changed` and `--file` write `.lacuna/findings.scoped.json` (with a `scope` field) and never rewrite `findings.json`, so hooks and changed-file gates keep the full-repo results |
 | `--file PATH` | off | Keep only findings for one file |
-| `--format` | `hints` | `hints` prints 3-line hints; `json` prints the findings document |
+| `--format` | `hints` | `hints` prints 3-line hints; `json` prints the findings document; `sarif` prints SARIF 2.1.0 |
 | `--max-hints N` | `10` | Maximum hints printed (`0` prints none) |
+| `--rule IDS` | all | Keep only these rule IDs, comma-separated (`--rule LG-02,lacuna-no-assertion`) |
+| `--severity TIERS` | all | Keep only these tiers, comma-separated: `NOW`, `NEXT`, `CHECK`, `LATER` (any case). Another value is exit `2` |
 | `--baseline FILE` | `.lacuna/baseline.json` | Baseline of accepted fingerprints |
 | `--update-baseline` | off | Drop baseline fingerprints that no longer appear. Never adds one. Refused (exit `2`) with `--changed` or `--file` |
+
+The output flags (`--format`, `--max-hints`, `--rule`, `--severity`, `--baseline`) work on `scan`, `diff` and `watch`.
+
+## Filters: `--rule` and `--severity`
+
+Filters narrow the printed output (hints, JSON or SARIF) and the new-blocking gate. They never change `findings.json`, `findings.scoped.json` or the run history, and the stale-baseline check still sees every finding, so a filtered run cannot hide a baseline entry that disappeared.
+
+## SARIF output
+
+`--format sarif` prints one SARIF 2.1.0 run for GitHub code scanning or any SARIF viewer. Each result has the rule ID, the location (`artifactLocation.uri`, `region.startLine`), the why and fix in its message, and the lacuna fingerprint in `partialFingerprints["lacuna/v1"]`. Level: a blocking finding is `error`, tiers `NOW` and `NEXT` are `warning`, the rest `note`. Rule names and text come from `rules/registry.json` when the rule is registered there.
+
+```
+lacuna scan --format sarif > lacuna.sarif
+```
+
+## `lacuna explain RULE_ID`
+
+Prints a rule's why and fix (or its Semgrep pattern, or "planned, not built yet"). It reads `rules/registry.json`, the same source as the `explain_rule` MCP tool. An unknown rule is exit `2`.
+
+## `lacuna diff REF`
+
+Shorthand for `lacuna scan --changed REF`: `lacuna diff origin/main` scans the files that differ from `origin/main` and writes `findings.scoped.json`.
+
+## Colour
+
+Hints colour the rule ID (red for blocking, yellow otherwise) only when stdout is a terminal and `NO_COLOR` is not set. Pipes, files and CI logs get plain text.
+
+## `lacuna watch`
+
+Runs a scan, then polls the tree every `--interval` seconds (default `1`) and scans again after any file is added, edited or removed. `.lacuna/`, `.git/`, virtual environments, `node_modules/` and caches are not watched. A scan error is printed and the watch keeps going; Ctrl-C stops it with exit `0`. It polls rather than using inotify, so it needs no extra dependency and sees edits made from Windows on a WSL mount.
+
+## Config file: `.lacuna/config.toml`
+
+Default output flags can live in `<DIR>/.lacuna/config.toml`, under `[scan]`. A flag on the command line always wins. Allowed keys: `format`, `max_hints`, `rule`, `severity`, `baseline`. `rule` and `severity` take a list or a comma string. An unknown key or bad TOML is exit `2`.
+
+```toml
+[scan]
+format = "hints"
+max_hints = 20
+severity = ["NOW", "NEXT"]
+```
 
 ## Scan modes
 

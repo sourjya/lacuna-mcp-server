@@ -352,11 +352,69 @@ def _short(line: str, limit: int = 240) -> str:
     return line if len(line) < limit else line[: limit - 1]
 
 
-def format_hint(finding: Finding, repo_root: Path) -> str:
-    """Render one finding as the three-line hint from contract v1.0."""
+# ANSI colours for the hint's first line (LCN-13). Bold red marks a blocking
+# finding, bold yellow any other; the reset code ends the span.
+_RED = "\x1b[1;31m"
+_YELLOW = "\x1b[1;33m"
+_RESET = "\x1b[0m"
+SEVERITY_CHOICES = ("NOW", "NEXT", "CHECK", "LATER")
+OUTPUT_FORMATS = ("hints", "json", "sarif")
+
+
+def use_color(stream=None) -> bool:
+    """Return True when hints should be coloured.
+
+    Justification: colour helps a person at a terminal but corrupts logs and
+    pipes, so it is on only for a TTY and off whenever NO_COLOR is set to any
+    value (https://no-color.org).
+
+    Args:
+        stream: Stream to test; defaults to sys.stdout.
+    """
+    if os.environ.get("NO_COLOR") is not None:
+        return False
+    stream = stream if stream is not None else sys.stdout
+    return bool(getattr(stream, "isatty", lambda: False)())
+
+
+def format_hint(finding: Finding, repo_root: Path, color: bool = False) -> str:
+    """Render one finding as the three-line hint from contract v1.0.
+
+    Args:
+        finding: Finding to render.
+        repo_root: Root the location is made relative to.
+        color: Wrap the rule ID in an ANSI colour (see use_color). The
+            240-character limit is checked before the codes are added.
+    """
     location = _location(finding, repo_root)
-    first = f"{finding.rule_id} {finding.gap_type.value} {location} [{_fingerprint_of(finding)}]"
-    return "\n".join((_short(first), _short(f"why: {finding.why}"), _short(f"fix: {finding.fix}")))
+    first = _short(f"{finding.rule_id} {finding.gap_type.value} {location} [{_fingerprint_of(finding)}]")
+    if color:
+        code = _RED if finding.blocking and finding.source == "tool" else _YELLOW
+        first = f"{code}{finding.rule_id}{_RESET}{first[len(finding.rule_id):]}"
+    return "\n".join((first, _short(f"why: {finding.why}"), _short(f"fix: {finding.fix}")))
+
+
+def filter_findings(
+    findings: Sequence[Finding], rules: Sequence[str] | None, severities: Sequence[str] | None
+) -> list[Finding]:
+    """Keep findings whose rule ID is in rules and whose tier is in severities.
+
+    Justification (LCN-13): `--rule` and `--severity` narrow what a person or
+    a gate looks at. They apply after ranking and scoping and change only the
+    printed output and the gate, never the findings files.
+
+    Args:
+        findings: Ranked, scoped findings.
+        rules: Rule IDs to keep, or None/empty for all.
+        severities: Tiers (NOW, NEXT, CHECK, LATER) to keep, or None/empty for all.
+    """
+    rule_set = set(rules or ())
+    tier_set = {s.upper() for s in severities or ()}
+    return [
+        f
+        for f in findings
+        if (not rule_set or f.rule_id in rule_set) and (not tier_set or (f.tier or "") in tier_set)
+    ]
 
 
 def _changed_paths(directory: Path, ref: str) -> set[str]:
@@ -517,6 +575,9 @@ def run_scan(
     max_hints: int = DEFAULT_MAX_HINTS,
     baseline: str | None = None,
     update: bool = False,
+    rules: Sequence[str] | None = None,
+    severities: Sequence[str] | None = None,
+    color: bool = False,
 ) -> int:
     """Run a deterministic scan and return the contract exit code.
 
@@ -524,10 +585,13 @@ def run_scan(
         directory: Repo root to scan.
         changed: Git ref; only findings on files differing from it count.
         file_path: Single file to scan, for an editor or post-edit hook.
-        output_format: "hints" (default) or "json".
+        output_format: "hints" (default), "json" or "sarif".
         max_hints: Maximum hints printed in hints format.
         baseline: Baseline path; relative paths resolve under directory.
         update: Shrink the baseline to fingerprints still present.
+        rules: Keep only these rule IDs in the output and the gate (LCN-13).
+        severities: Keep only these tiers in the output and the gate (LCN-13).
+        color: Colour the hint rule IDs (the CLI passes use_color()).
 
     Returns:
         0 clean, 1 new blocking finding or stale baseline, 2 tool error.
@@ -553,8 +617,11 @@ def run_scan(
         raise FileNotFoundError(f"scan directory not found: {directory}")
     if max_hints < 0:
         raise ValueError("max-hints must be zero or greater")
-    if output_format not in {"hints", "json"}:
+    if output_format not in OUTPUT_FORMATS:
         raise ValueError(f"unknown format: {output_format}")
+    bad_tiers = sorted({s.upper() for s in severities or ()} - set(SEVERITY_CHOICES))
+    if bad_tiers:
+        raise ValueError(f"unknown severity {', '.join(bad_tiers)}; use {', '.join(SEVERITY_CHOICES)}")
     if update and (changed or file_path):
         # A scoped run only sees part of the repo, so shrinking the baseline
         # to its findings would delete accepted fingerprints for every
@@ -620,15 +687,24 @@ def run_scan(
     elif file_path:
         scope = {"file": file_path}
     findings_path = write_findings(root, findings, scope).resolve()
-    _, new_blocking, _ = evaluate_gate(findings, accepted)
-    _, _, stale = evaluate_gate(all_findings, accepted)
-    code = 1 if new_blocking or stale else 0
     if scope is None:
         duration_ms = int((time.monotonic() - clock) * 1000)
         record_run(root / ".lacuna", findings_path, findings, started, duration_ms)
+    # --rule / --severity (LCN-13) narrow the output and the new-blocking
+    # gate only. The files above and the stale-baseline check stay unfiltered,
+    # so a filtered run never hides a vanished baseline entry.
+    findings = filter_findings(findings, rules, severities)
+    _, new_blocking, _ = evaluate_gate(findings, accepted)
+    _, _, stale = evaluate_gate(all_findings, accepted)
+    code = 1 if new_blocking or stale else 0
 
     if output_format == "json":
         print(json.dumps(build_findings_document(findings, root), indent=2, sort_keys=True))
+    elif output_format == "sarif":
+        from lacuna_mcp_server.sarif import build_sarif
+
+        sarif = build_sarif(findings, lambda f: _location(f, root), _fingerprint_of)
+        print(json.dumps(sarif, indent=2, sort_keys=True))
     else:
         from lacuna_mcp_server.tools.ranking import TIER_ORDER
 
@@ -642,7 +718,7 @@ def run_scan(
                 _fingerprint_of(f),
             ),
         )
-        hints = [format_hint(f, root) for f in ordered[:max_hints]]
+        hints = [format_hint(f, root, color) for f in ordered[:max_hints]]
         if hints:
             print("\n".join(hints))
         if ordered and findings_path:
