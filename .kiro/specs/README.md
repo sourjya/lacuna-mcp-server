@@ -58,6 +58,12 @@ Specs for the lacuna-mcp-server. Each spec contains
 | 19 | apply_mode | Complete | Write fixes within authorized scope |
 | 20 | diff_between_runs | Complete | Run comparison, delta reporting |
 
+## Milestone 7: Impact rating
+
+| # | Spec | Status | Description |
+|---|------|--------|-------------|
+| 26 | [spec-26-impact-rating-learning-loop](./spec-26-impact-rating-learning-loop/) | Phase 0 done | File-level impact rating, history scorer, learning loop (ADR-002) |
+
 ---
 
 ## Related Documents

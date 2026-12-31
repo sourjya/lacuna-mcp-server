@@ -38,6 +38,7 @@ lacuna scan
 lacuna report  # optional: .lacuna/reports/trend.html, findings over time
 lacuna impact draft  # optional: propose how much each area matters (.lacuna/impact.json)
 lacuna impact init   # optional: confirm those levels with a few guided questions
+lacuna impact score  # optional: fix history per source file (rate of security fixes per touch)
 ```
 
 ```

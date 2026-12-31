@@ -10,6 +10,7 @@ Usage:
     lacuna report [DIR] [--output PATH]
     lacuna impact draft [DIR]
     lacuna impact init [DIR]
+    lacuna impact score [DIR] [--json]
     lacuna explain RULE_ID
     lacuna scan [DIR] [--changed REF] [--file PATH] [--update-baseline] [OUTPUT FLAGS]
     lacuna diff REF [DIR] [OUTPUT FLAGS]
@@ -137,6 +138,10 @@ def build_parser() -> argparse.ArgumentParser:
     impact_draft.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
     impact_init = impact_sub.add_parser("init", help="Confirm impact levels by answering guided questions.")
     impact_init.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
+    # LCN-18: the history scorer (spec 4.6). Measures only; writes nothing.
+    impact_score = impact_sub.add_parser("score", help="Measure fix history per source file.")
+    impact_score.add_argument("directory", nargs="?", default=".", help="Repo root (default: .).")
+    impact_score.add_argument("--json", action="store_true", help="Print the result as JSON.")
     return parser
 
 
@@ -248,6 +253,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 from lacuna_mcp_server.impact.draft import run_impact_draft
 
                 return run_impact_draft(args.directory)
+            if args.impact_command == "score":
+                from lacuna_mcp_server.impact.history import run_impact_score
+
+                return run_impact_score(args.directory, as_json=args.json)
             from lacuna_mcp_server.impact.guided import run_impact_init
 
             return run_impact_init(args.directory)

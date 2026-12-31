@@ -1,0 +1,14 @@
+{
+  "_comment": "Benchmark repos for the impact rating gates (spec 6.2). Each is pinned to the default-branch HEAD read with `git ls-remote` on 2026-12-31 (LCN-18). Change a pin only with a new baseline.",
+  "repos": [
+    {"name": "pretix", "url": "https://github.com/pretix/pretix", "commit": "8dcb625506a15b14844488c6c48b9198f7b8dfb3"},
+    {"name": "paperless-ngx", "url": "https://github.com/paperless-ngx/paperless-ngx", "commit": "df6617aebc560361a9ed36c97787fc16594ead69"},
+    {"name": "django-oscar", "url": "https://github.com/django-oscar/django-oscar", "commit": "b2231ba8e6a8c3161515ccf4ec9e59ffc0439da5"},
+    {"name": "healthchecks", "url": "https://github.com/healthchecks/healthchecks", "commit": "5be35706cf0a054fab1aff4d52ec3aa1e9a97ebc"},
+    {"name": "netbox", "url": "https://github.com/netbox-community/netbox", "commit": "1051972aa3cbf6a95831ea2e65f67494aabdbfff"},
+    {"name": "wagtail", "url": "https://github.com/wagtail/wagtail", "commit": "3578701d17427a0b19f4c676fe7019162434cf52"},
+    {"name": "mealie", "url": "https://github.com/mealie-recipes/mealie", "commit": "c1a205f85ace1d997b3590b65b2c7255686ce278"},
+    {"name": "saleor", "url": "https://github.com/saleor/saleor", "commit": "30e96205b5ec2045a8f298aea62f831a296eecfe"},
+    {"name": "flagsmith", "url": "https://github.com/Flagsmith/flagsmith", "commit": "22519c33c5b8ab396e918b73cff7b994beb0c191"}
+  ]
+}

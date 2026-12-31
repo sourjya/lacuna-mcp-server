@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Impact rating phase 0: history scorer and benchmark harness (LCN-18, ADR-002)
+
+- **Source file set, "not read" line, areas** (`lacuna_mcp_server/impact/files.py`, spec 4.2): `git ls-files` (or every file outside git), `.py` only, test/doc/vendored folders and test file names dropped, generated files counted and skipped. The line reads e.g. `Rated 3 of 3 Python files. Generated, skipped: 1. Not read: 2 .ts, 1 .js.` Areas split at 4% of all lines up to 30; a folder with no child folder is never split, so a one-file repo is the single area `.`.
+- **`lacuna impact score [DIR] [--json]`** (`lacuna_mcp_server/impact/history.py`, spec 4.6): touches and fixes per file over 5 years of non-merge commits, `rate`/`lift`/`catch`/`share` for any file set, `not enough history` (exit 0, JSON `{"usable": false}`) under 15 fixes. Writes nothing.
+- **Benchmark**: `scripts/run_benchmark.sh` clones the 9 repos pinned in `tests/benchmark/repos.json` (blobless) and scores each. First run, 2026-12-31: 9 of 9 scored, 7 usable (django-oscar and healthchecks have under 15 fixes); 4,699 source files, 50,063 touches, 561 fixes, overall rate 0.0112.
+- **Decision and spec**: ADR-002 (rate files, rules are data, no database in the scan, confirmed labels); spec copied to `.kiro/specs/spec-26-impact-rating-learning-loop/`.
+- Tests: `tests/unit/test_impact_files.py` (9), `tests/unit/test_impact_history.py` (15), `tests/integration/test_run_benchmark.py` (2).
+
 ### `lacuna pseudo-test` (LCN-14, ADR-001 step 8b)
 
 - **New opt-in command**: empties each covered function (changed since `HEAD~1` by default, or `--all`), runs only its covering tests (from coverage.py per-test contexts) with a timeout, restores it, and reports `lacuna-pseudo-tested` when no test fails. `--dry-run` lists functions and tests without editing (`lacuna_mcp_server/pseudo_test.py`).
