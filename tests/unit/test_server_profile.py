@@ -1,7 +1,8 @@
 """Tests for the LACUNA_PROFILE tool profile (task A5).
 
 The core profile exposes exactly the five contract tools plus the two
-impact setup tools (LCN-10 step 5, ADR-001 decision 3). The full profile
+impact setup tools (LCN-10 step 5, ADR-001 decision 3) and the two review
+tools (LCN-21, spec 4.5). The full profile
 keeps every tool. The instruction validator must pass in both.
 """
 
@@ -20,6 +21,8 @@ CORE_TOOLS = {
     "explain_rule",
     "impact_questions",
     "record_impact_answer",
+    "impact_review",
+    "impact_record_answer",
 }
 
 
