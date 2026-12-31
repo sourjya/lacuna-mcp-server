@@ -8,6 +8,12 @@
 - **Gate A5, run 2026-12-31** (level 4-5, medians over 7 usable repos): reach off catch 0.3241, lift 1.1598, share 0.1218; reach on catch 0.4545, lift 1.1302, share 0.1680. Catch +13.0 points (need 10), lift 1.13 (need 1.0), share 16.8% (limit 35%). **Passes: `REACH_ENABLED = True`.** Level 5 unchanged (reach tops out at 4). A1, A4, A8 pass in all 9 repos; A2 and A3 hold against the old baseline.
 - **Baseline** `tests/benchmark/baseline.json` rewritten with reach on. `scripts/run_benchmark.sh` now records the real `REACH_ENABLED` in the baseline instead of a fixed `false`.
 - Tests: `test_impact_rate.py` +6 (T-14, T-15, non-entry, one hop, stripped module name, cap over reach); `test_reach_is_off` became `test_reach_is_on`; `test_run_benchmark.py` checks the baseline's `reach_enabled` matches the constant.
+### Impact rating phase 3: review screen and impact file (LCN-21, spec 4.5)
+
+- **Impact file** (`impact/store.py`): schema 2.0 `entries` (`path`, `level`, `source`, `answer`, `reason`, `cites`, `blob`) are read and written here; `rate.py` now asks `store.winning_entry`. Exact file beats `/**`, longest `/**` wins, confirmed beats model; model entries only raise and need the current blob. Written sorted by path, 2-space indent, newline at end. The first 2.0 write keeps a legacy 1.0 file's confirmed areas; the legacy `impact init` writer refuses to overwrite a 2.0 file, and the legacy reader treats it as absent.
+- **`lacuna impact review [DIR]`** (`impact/review.py`): one row per area with a file at 4 or 5 or a model entry; Enter writes nothing, `s` rates the area (one `/**` entry, or one per file for `<dir>/*` and `.`), `o` goes file by file. Answers to the Friday night question are picked by a word, never a number. Lowering a rules-level-5 file needs a 10+ character reason. Two open questions, then the one-third check. Exits 2 without a terminal.
+- **MCP tools** (core profile, now 9 tools): `impact_review` returns the rows as JSON; `impact_record_answer` takes `path`, `answer` (1 to 5 or `not_sure`), `reason` and `quote`, and refuses an empty `quote` (R-15). `impact_questions` / `record_impact_answer` stay until phase 4 (LCN-25).
+- Tests: `test_impact_store.py` (12: T-26, T-27, T-28), `test_impact_review.py` (18: T-24, T-25, T-29, T-35). Gate A6 (a first-time user under 5 minutes) is not run yet.
 
 ### Impact rating phase 1: AST file rating with 12 built-in rules (LCN-19, ADR-002)
 

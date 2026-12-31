@@ -18,23 +18,29 @@ and a CI runner on the same commit give identical bytes. This module may be
 imported by the scan; it must not import `db`, `learn`, `history` or
 `review` (spec 4.10).
 
-The legacy area file (`.lacuna/impact.json` schema 1.0, written by
-`draft.run_impact_draft` and `impact init`) is not read here; `tools/ranking.py`
-still honours its confirmed areas until phase 3 replaces `store.py`.
+Reading the impact file and choosing the winning entry live in `store.py`
+(LCN-21). A legacy schema 1.0 area file (written by `impact init`) is not
+read here; `tools/ranking.py` still honours its confirmed areas until
+phase 4 (LCN-25) removes that flow.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from lacuna_mcp_server.impact.facts import Fact, file_facts
 from lacuna_mcp_server.impact.files import SourceSet, not_read_line, source_files, split_areas
 from lacuna_mcp_server.impact.rules import Rule, first_hit, repo_rules
+
+# SOURCE_CONFIRMED and SOURCE_MODEL are re-exported: tools/ranking.py and
+# draft output read a rating's source names from this module.
+from lacuna_mcp_server.impact.store import SOURCE_CONFIRMED as SOURCE_CONFIRMED
+from lacuna_mcp_server.impact.store import SOURCE_MODEL as SOURCE_MODEL
+from lacuna_mcp_server.impact.store import load_entries, winning_entry
 
 # ──────────────────────────────────────────────
 # Constants
@@ -62,21 +68,14 @@ NO_EVIDENCE_LEVEL = 2
 COULD_NOT_PARSE = "could not parse"
 
 # Where a level came from (spec 4.5). `rules` is shown as "impact assumed".
+# `model` and `confirmed` come from `store.py`, which owns the impact file.
 SOURCE_RULES = "rules"
-SOURCE_MODEL = "model"
-SOURCE_CONFIRMED = "confirmed"
-
-# The impact file schema whose `entries` this module reads (spec 4.5).
-ENTRIES_SCHEMA_VERSION = "2.0"
 
 # The draft's JSON output schema; bump only on a breaking change.
 DRAFT_SCHEMA_VERSION = "1.0"
 
 # `lacuna impact draft` lists this many files, highest level first (spec 4.9).
 DRAFT_TOP_FILES = 20
-
-# A `/**` entry covers every file under its folder.
-_DIR_SUFFIX = "/**"
 
 
 # ──────────────────────────────────────────────
@@ -273,85 +272,15 @@ def reach_of(rel_path: str, matched: _Matched, own: dict[str, int], index: dict[
 # ──────────────────────────────────────────────
 
 
-def git_blob_id(path: Path) -> str:
-    """The git blob id of a file, computed as `git hash-object` does.
-
-    Computed in-process so rating needs no git binary and no subprocess.
-    """
-    data = path.read_bytes()
-    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()  # noqa: S324 - git's own id scheme
-
-
-def load_entries(root: Path) -> list[dict]:
-    """The `entries` of `.lacuna/impact.json` when it is schema 2.0, else [].
-
-    A schema 1.0 (area) file belongs to the legacy flow and is skipped.
-
-    Raises:
-        ValueError: when a schema 2.0 file is not valid (the CLI exits 2).
-    """
-    path = root / ".lacuna" / "impact.json"
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"impact.json: not valid JSON ({exc.msg} at line {exc.lineno})") from exc
-    if not isinstance(data, dict) or data.get("schema_version") != ENTRIES_SCHEMA_VERSION:
-        return []
-    entries = data.get("entries")
-    if not isinstance(entries, list):
-        raise ValueError("impact.json: 'entries' must be a list")
-    for entry in entries:
-        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
-            raise ValueError(f"impact.json: entry {entry!r} needs a string 'path'")
-        level = entry.get("level")
-        if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= 5:
-            raise ValueError(f"impact.json: entry {entry['path']!r} 'level' must be 1 to 5")
-        if entry.get("source") not in (SOURCE_MODEL, SOURCE_CONFIRMED):
-            raise ValueError(f"impact.json: entry {entry['path']!r} 'source' must be model or confirmed")
-    return entries
-
-
-def _covers(entry_path: str, rel_path: str) -> bool:
-    """Whether an entry path names this file, or a folder above it via `/**`."""
-    if entry_path.endswith(_DIR_SUFFIX):
-        folder = entry_path[: -len(_DIR_SUFFIX)]
-        return PurePosixPath(rel_path).is_relative_to(folder) if folder else True
-    return entry_path == rel_path
-
-
 def apply_entries(root: Path, rating: FileRating, entries: list[dict]) -> FileRating:
     """Apply the winning impact file entry to one rating (spec 4.5).
 
-    Which entry wins: an exact file entry beats a `/**` entry; a longer
-    `/**` path beats a shorter one; `confirmed` beats `model`. A `model`
-    entry is skipped when it does not raise the rules level or when its
-    blob is not the file's current blob, so a model can never lower a
-    level or ride on stale code (spec R-11).
+    `store.winning_entry` decides which entry wins and when a `model`
+    entry is ignored; this only turns the winner into a rating.
     """
-    candidates = [e for e in entries if _covers(e["path"], rating.path)]
-    if not candidates:
+    best = winning_entry(root, rating.path, rating.level, entries)
+    if best is None:
         return rating
-    blob: str | None = None
-    usable: list[dict] = []
-    for entry in candidates:
-        if entry["source"] == SOURCE_MODEL:
-            if entry["level"] <= rating.level:
-                continue
-            if blob is None:
-                blob = git_blob_id(root / rating.path)
-            if entry.get("blob") != blob:
-                continue
-        usable.append(entry)
-    if not usable:
-        return rating
-
-    def rank(entry: dict) -> tuple[int, int, int]:
-        exact = not entry["path"].endswith(_DIR_SUFFIX)
-        return (int(exact), len(entry["path"]), int(entry["source"] == SOURCE_CONFIRMED))
-
-    best = max(usable, key=rank)
     reason = Reason("impact.json", 0, f"{best['source']} entry {best['path']}")
     return FileRating(rating.path, best["level"], best["source"], [reason], rating.matched)
 

@@ -1,6 +1,6 @@
 """Small default tool profile for Lacuna (task A5, contract v1.0).
 
-The default `core` profile exposes seven tools so the agent starts with a
+The default `core` profile exposes nine tools so the agent starts with a
 small, clear surface instead of 76 tools:
 
 - scan: run selected detectors over a scope and write findings.json.
@@ -9,7 +9,10 @@ small, clear surface instead of 76 tools:
 - get_finding: one finding with its hints and fingerprint.
 - explain_rule: the why and fix for a rule ID.
 - impact_questions / record_impact_answer: the guided impact setup
-  (LCN-10 step 5); the agent asks, the person answers.
+  (LCN-10 step 5); the agent asks, the person answers. Removed in phase 4
+  (LCN-25) in favour of the review tools below.
+- impact_review / impact_record_answer: the review screen (LCN-21, spec
+  4.5); the agent asks, the person answers, the person's words are quoted.
 
 The full profile registers the original tool modules unchanged. This file
 is the only place that defines the core surface, so server.py can choose
@@ -267,20 +270,51 @@ def _record_impact_answer(scope: str, path: str, answer: str, answered_by: str, 
     return f"{path}: impact {area['impact']}, {area['source']}"
 
 
+def _impact_review(scope: str = ".") -> str:
+    """Return the review rows, question and answers for a repo as JSON text."""
+    from lacuna_mcp_server.impact.review import review_document
+
+    root = Path(scope)
+    if not root.is_dir():
+        return f"Error: scope is not a directory: {scope}"
+    try:
+        return json.dumps(review_document(root), indent=2)
+    except ValueError as exc:  # a broken rules or impact file
+        return f"Error: {exc}"
+
+
+def _impact_record_answer(scope: str, path: str, answer: int | str, quote: str = "", reason: str = "") -> str:
+    """Record the user's review answer, or say which guard refused it."""
+    from lacuna_mcp_server.impact.review import ReviewError, impact_record_answer
+
+    root = Path(scope)
+    if not root.is_dir():
+        return f"Error: scope is not a directory: {scope}"
+    try:
+        written = impact_record_answer(root, path, answer, reason=reason, quote=quote)
+    except ReviewError as exc:
+        return f"Refused: {exc}"
+    except ValueError as exc:  # a broken rules or impact file
+        return f"Error: {exc}"
+    if not written:
+        return f"{path}: not sure, nothing written"
+    return "; ".join(f"{e['path']}: level {e['level']}, confirmed" for e in written)
+
+
 # ──────────────────────────────────────────────
 # MCP registration
 # ──────────────────────────────────────────────
 
 
 def register_tools(mcp: FastMCP) -> None:
-    """Register the seven core-profile tools on the provided server.
+    """Register the nine core-profile tools on the provided server.
 
     The full profile does not call this function; it registers the
     original tool modules instead.
 
     Side effects: registers scan, summary, list_findings, get_finding,
-    explain_rule, impact_questions and record_impact_answer on the
-    provided FastMCP server.
+    explain_rule, impact_questions, record_impact_answer, impact_review
+    and impact_record_answer on the provided FastMCP server.
     """
 
     @mcp.tool()
@@ -332,3 +366,27 @@ def register_tools(mcp: FastMCP) -> None:
         other value is refused. Lowering an area drafted at 5 needs reason.
         """
         return _record_impact_answer(scope, path, answer, answered_by=answered_by, reason=reason)
+
+    @mcp.tool()
+    async def impact_review(ctx: Context, scope: str = ".") -> str:
+        """List the areas to review in .lacuna/impact.json, as JSON rows.
+
+        For each row you want to change, ask the user the question and show
+        the answers exactly as given. Never answer for the user and never
+        ask them for a number. Pass their choice to impact_record_answer.
+        """
+        return _impact_review(scope)
+
+    @mcp.tool()
+    async def impact_record_answer(
+        ctx: Context, path: str, answer: int | str, quote: str, scope: str = ".", reason: str = ""
+    ) -> str:
+        """Save the user's answer for one area, folder or file of .lacuna/impact.json.
+
+        Ask the user; never answer for them. answer is the id of the answer
+        they picked from impact_review, or "not_sure" (writes nothing).
+        quote must be the user's own words from their reply; an empty quote
+        is refused. Lowering anything the rules rate 5 needs reason, in the
+        user's words, at least 10 characters.
+        """
+        return _impact_record_answer(scope, path, answer, quote=quote, reason=reason)

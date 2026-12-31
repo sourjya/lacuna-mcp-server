@@ -10,7 +10,7 @@ Set `LACUNA_PROFILE` when the server starts:
 
 | Profile | Tools | Use |
 |---------|-------|-----|
-| `core` (default) | 7 | `scan`, `summary`, `list_findings`, `get_finding`, `explain_rule`, `impact_questions`, `record_impact_answer`. Small surface for everyday agent use; the two impact tools run the guided impact setup (the agent asks, the person answers) |
+| `core` (default) | 9 | `scan`, `summary`, `list_findings`, `get_finding`, `explain_rule`, `impact_questions`, `record_impact_answer`, `impact_review`, `impact_record_answer`. Small surface for everyday agent use; the impact tools run the guided impact setup and the review screen (the agent asks, the person answers; `impact_record_answer` refuses an empty `quote`) |
 | `full` | 79 | The complete guided 8-phase audit (listed [below](#full-profile-tools)) |
 
 An unknown value falls back to `core` with a warning.
