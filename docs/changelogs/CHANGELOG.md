@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Impact rating phase 1: AST file rating with 12 built-in rules (LCN-19, ADR-002)
+
+- **Facts** (`lacuna_mcp_server/impact/facts.py`, spec 4.3): 10 kinds read with `ast` (imports with relative imports resolved, calls, assigns, functions, classes, bases, decorators, stored fields, decimal fields, path parts), each with its line. File names are never facts.
+- **Rules** (`impact/rules.py`, `rules/impact_rules.json`): the 12 built-in rules as data. Match modes exact, prefix (imports end at a dot: `stripes` is not `stripe`), suffix, word; no regex. Strict validation: a bad key or value in a built-in or `.lacuna/learned-rules.json` rule exits 2 naming the rule id and key.
+- **Rating** (`impact/rate.py`): own level from raise rules (else 2), cap rules lower it, a schema 2.0 `.lacuna/impact.json` entry wins (model entries only raise and need the current blob). `REACH_ENABLED = False` until phase 2. Unparseable files stay at 2, "could not parse".
+- **`lacuna impact draft [DIR] [--json]`** now rates every source file with this pipeline and writes nothing: the "not read" line, files per level, the 20 highest files with reasons. The legacy Python API `draft.run_impact_draft` (schema 1.0 area file) stays for `impact init` and upkeep until phase 3.
+- **Findings** carry `impact` (the file's level) and `impact_source` (`rules`, `model`, `confirmed`); `schema_version` stays 1.0. A confirmed area in a legacy 1.0 impact file still wins. Open: spec 4.5 says a finding outside any source file is impact 3; it stays 2, because 3 moves such findings from LATER to NEXT (pinned by `test_cli_ergonomics.py`).
+- **`lacuna impact score`** adds `level5`, `level45` and per-rule `rules` sets (rate, lift, catch, share).
+- **Benchmark** (`scripts/run_benchmark.sh` now checks A1, A4, A8; `WRITE_BASELINE=1` writes `tests/benchmark/baseline.json`). Run 2026-12-31: A1, A4, A8 pass in all 9 repos (level 5 share 0.6% to 8.8%). Usable repos 7. Medians: level 5 lift 1.3094, catch 0.125, share 0.0293; level 4-5 lift 1.1598, catch 0.3241, share 0.1218. S1: continue. Level 5 lift below 1.0 in pretix (0.84), saleor (0.74), wagtail (0.0, 4 files).
+- Tests: `test_impact_facts.py` (18), `test_impact_rules.py` (20), `test_impact_rate.py` (24), +1 in `test_impact_history.py`, +3 in `tests/integration/test_run_benchmark.py`.
+
 ### Impact rating phase 0: history scorer and benchmark harness (LCN-18, ADR-002)
 
 - **Source file set, "not read" line, areas** (`lacuna_mcp_server/impact/files.py`, spec 4.2): `git ls-files` (or every file outside git), `.py` only, test/doc/vendored folders and test file names dropped, generated files counted and skipped. The line reads e.g. `Rated 3 of 3 Python files. Generated, skipped: 1. Not read: 2 .ts, 1 .js.` Areas split at 4% of all lines up to 30; a folder with no child folder is never split, so a one-file repo is the single area `.`.

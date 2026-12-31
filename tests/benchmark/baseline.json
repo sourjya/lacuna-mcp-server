@@ -1,0 +1,141 @@
+{
+  "_comment": "Phase 1 baseline (spec 6.3, LCN-19): built-in rules, reach off. Change only in a 'benchmark:' commit.",
+  "median": {
+    "level45": {
+      "catch": 0.3241,
+      "lift": 1.1598,
+      "share": 0.1218
+    },
+    "level5": {
+      "catch": 0.125,
+      "lift": 1.3094,
+      "share": 0.0293
+    },
+    "usable_repos": 7
+  },
+  "reach_enabled": false,
+  "repos": {
+    "django-oscar": {
+      "commit": "b2231ba8e6a8c3161515ccf4ec9e59ffc0439da5",
+      "files": 330,
+      "level5": {
+        "share": 0.0333
+      },
+      "usable": false
+    },
+    "flagsmith": {
+      "commit": "22519c33c5b8ab396e918b73cff7b994beb0c191",
+      "files": 887,
+      "level45": {
+        "catch": 0.3273,
+        "lift": 1.1727,
+        "share": 0.1218
+      },
+      "level5": {
+        "catch": 0.1818,
+        "lift": 2.0171,
+        "share": 0.0676
+      },
+      "usable": true
+    },
+    "healthchecks": {
+      "commit": "5be35706cf0a054fab1aff4d52ec3aa1e9a97ebc",
+      "files": 230,
+      "level5": {
+        "share": 0.0522
+      },
+      "usable": false
+    },
+    "mealie": {
+      "commit": "c1a205f85ace1d997b3590b65b2c7255686ce278",
+      "files": 478,
+      "level45": {
+        "catch": 0.3241,
+        "lift": 0.9963,
+        "share": 0.1464
+      },
+      "level5": {
+        "catch": 0.1111,
+        "lift": 1.7048,
+        "share": 0.0293
+      },
+      "usable": true
+    },
+    "netbox": {
+      "commit": "1051972aa3cbf6a95831ea2e65f67494aabdbfff",
+      "files": 781,
+      "level45": {
+        "catch": 0.25,
+        "lift": 1.1906,
+        "share": 0.0602
+      },
+      "level5": {
+        "catch": 0.125,
+        "lift": 4.4311,
+        "share": 0.0115
+      },
+      "usable": true
+    },
+    "paperless-ngx": {
+      "commit": "df6617aebc560361a9ed36c97787fc16594ead69",
+      "files": 174,
+      "level45": {
+        "catch": 0.6471,
+        "lift": 0.9753,
+        "share": 0.2299
+      },
+      "level5": {
+        "catch": 0.2647,
+        "lift": 1.3094,
+        "share": 0.069
+      },
+      "usable": true
+    },
+    "pretix": {
+      "commit": "8dcb625506a15b14844488c6c48b9198f7b8dfb3",
+      "files": 555,
+      "level45": {
+        "catch": 0.4091,
+        "lift": 0.8417,
+        "share": 0.2198
+      },
+      "level5": {
+        "catch": 0.1667,
+        "lift": 0.8363,
+        "share": 0.0883
+      },
+      "usable": true
+    },
+    "saleor": {
+      "commit": "30e96205b5ec2045a8f298aea62f831a296eecfe",
+      "files": 1154,
+      "level45": {
+        "catch": 0.2812,
+        "lift": 1.1598,
+        "share": 0.1196
+      },
+      "level5": {
+        "catch": 0.0625,
+        "lift": 0.7389,
+        "share": 0.0286
+      },
+      "usable": true
+    },
+    "wagtail": {
+      "commit": "3578701d17427a0b19f4c676fe7019162434cf52",
+      "files": 670,
+      "level45": {
+        "catch": 0.1944,
+        "lift": 1.622,
+        "share": 0.0806
+      },
+      "level5": {
+        "catch": 0.0,
+        "lift": 0.0,
+        "share": 0.006
+      },
+      "usable": true
+    }
+  },
+  "schema_version": "1.0"
+}

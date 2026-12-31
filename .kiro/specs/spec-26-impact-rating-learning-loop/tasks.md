@@ -17,9 +17,18 @@ Phases from [design.md](design.md) section 8. One branch per phase.
 - [x] `scripts/run_benchmark.sh`, harness tested in `tests/integration/test_run_benchmark.py`
 - [x] Scorer run on all 9 repos; totals in the changelog
 
-## Phase 1: Rate
+## Phase 1: Rate (LCN-19)
 
-- [ ] See design.md section 8
+- [x] RED then GREEN: facts in `tests/unit/test_impact_facts.py`
+- [x] `lacuna_mcp_server/impact/facts.py`: the 10 fact kinds with lines
+- [x] RED then GREEN: T-12, T-13, T-17 in `tests/unit/test_impact_rules.py`
+- [x] `lacuna_mcp_server/impact/rules.py` and `lacuna_mcp_server/rules/impact_rules.json` (12 rules)
+- [x] RED then GREEN: T-02, T-10, T-11, T-16, T-18, T-20 to T-23 in `tests/unit/test_impact_rate.py`
+- [x] `lacuna_mcp_server/impact/rate.py` (`REACH_ENABLED = False`), `lacuna impact draft [--json]`
+- [x] `impact` and `impact_source` on every finding (`tools/ranking.py`)
+- [x] `lacuna impact score` reports level 5, level 4-5 and per-rule sets
+- [x] `scripts/run_benchmark.sh` checks A1, A4, A8; all pass on 9 repos
+- [x] `tests/benchmark/baseline.json` committed; S1: median level 5 lift 1.3094, continue
 
 ## Phases 2 to 6
 

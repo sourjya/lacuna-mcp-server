@@ -77,3 +77,67 @@ def test_benchmark_fails_on_a_bad_commit(tmp_path: Path) -> None:
 
     assert proc.returncode == 1
     assert proc.stdout.rstrip().endswith("RESULT: FAIL")
+
+
+# ──────────────────────────────────────────────
+# Phase 1 gates A1, A4, A8 and the baseline (LCN-19, spec 6.2, 6.3)
+# ──────────────────────────────────────────────
+
+
+def _make_level5_repo(root: Path, fixes: int) -> str:
+    """A repo whose only source file imports stripe (level 5), with `fixes` fix commits."""
+    root.mkdir()
+    _git(root, "init", "-q")
+    (root / "pay.py").write_text("import stripe\n")
+    for i in range(fixes):
+        with (root / "pay.py").open("a") as handle:
+            handle.write("x = 1\n")
+        _git(root, "add", "pay.py")
+        _git(root, "commit", "-q", "-m", f"Fix XSS #{i}")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def test_benchmark_checks_phase1_gates(tmp_path: Path) -> None:
+    usable = _make_repo(tmp_path / "usable", 16)
+    proc = _run(tmp_path, [{"name": "usable", "url": str(tmp_path / "usable"), "commit": usable}])
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "A1=pass A4=pass A8=pass" in proc.stdout
+    assert "gate failures: none" in proc.stdout
+    assert "S1 median level5 lift=" in proc.stdout
+
+
+def test_benchmark_fails_when_too_many_files_are_level_5(tmp_path: Path) -> None:
+    commit = _make_level5_repo(tmp_path / "pay", 16)
+    proc = _run(tmp_path, [{"name": "pay", "url": str(tmp_path / "pay"), "commit": commit}])
+    assert proc.returncode == 1
+    assert "A8=FAIL" in proc.stdout
+    assert "gate failures: A8:pay" in proc.stdout
+    assert proc.stdout.rstrip().endswith("RESULT: FAIL")
+
+
+def test_benchmark_writes_baseline_when_asked(tmp_path: Path) -> None:
+    usable = _make_repo(tmp_path / "usable", 16)
+    repos_json = tmp_path / "repos.json"
+    repos_json.write_text(
+        json.dumps({"repos": [{"name": "usable", "url": str(tmp_path / "usable"), "commit": usable}]})
+    )
+    out = tmp_path / "baseline.json"
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), str(repos_json)],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "PYTHON": sys.executable,
+            "TMPDIR": str(tmp_path),
+            "WRITE_BASELINE": "1",
+            "BASELINE_OUT": str(out),
+        },
+        timeout=120,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    doc = json.loads(out.read_text())
+    assert doc["reach_enabled"] is False
+    assert doc["repos"]["usable"]["commit"] == usable
+    assert set(doc["repos"]["usable"]["level5"]) == {"lift", "catch", "share"}
+    assert set(doc["median"]["level45"]) == {"lift", "catch", "share"}
